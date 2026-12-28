@@ -1,0 +1,29 @@
+# Derleme çıktıları ve çalışma zamanı bağımlılıkları
+# (src/build.ps1 eksik WebView2 DLL'lerini NuGet'ten otomatik indirir.)
+Kare.exe
+Kare.apk
+*.dll
+*.pdb
+*.zip
+src/lib/
+
+# Tamamlanmamış / yerel deney klasörleri
+android/
+
+# Geçici ve yerel kullanıcı dosyaları
+*.log
+*.tmp
+temp/
+tmp/
+dist/
+out/
+build/
+
+# İşletim sistemi ve düzenleyici dosyaları
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/
+*.user
+*.suo

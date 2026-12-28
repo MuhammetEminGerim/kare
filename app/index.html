@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kare · CBZ / CBR Okuyucu</title>
+  <meta name="description" content="Windows için çevrimdışı CBZ / CBR / ZIP / RAR çizgi roman okuyucu.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f0a63c'/%3E%3Cpath d='M9 10h6a3 3 0 0 1 3 3v10a2.5 2.5 0 0 0-2.5-2.5H9zM23 10h-6a3 3 0 0 0-3 3v10a2.5 2.5 0 0 1 2.5-2.5H23z' fill='none' stroke='%23201405' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app home-mode" id="app">
+    <header class="topbar" id="topbar">
+      <div class="top-left">
+        <button class="back-home-btn" id="backHomeBtn" type="button" title="Ana menü / Kütüphane (Backspace)" aria-label="Ana menüye dön">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15 6 9 12l6 6"/>
+          </svg>
+          <span>Kütüphane</span>
+        </button>
+        <button class="logo-btn" id="homeBtn" type="button" title="Kare · Ana menü" aria-label="Ana menüye dön">
+          <div class="logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 6.5C10.6 5.2 8.6 4.5 6 4.5H3.5v13H6c2.6 0 4.6.7 6 2 1.4-1.3 3.4-2 6-2h2.5v-13H18c-2.6 0-4.6.7-6 2Z"/>
+              <path d="M12 6.5v13"/>
+            </svg>
+          </div>
+        </button>
+        <div class="book-meta">
+          <div class="book-title" id="bookTitle">Kare</div>
+          <div class="book-sub" id="bookSub">CBZ · CBR · görseller</div>
+        </div>
+      </div>
+
+      <div class="top-center" id="quickModes" aria-label="Hızlı okuma modları">
+        <button class="pill-btn" id="quickSpread" type="button" title="Çift sayfa" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2.5" y="5" width="8.5" height="14" rx="1.5"/><rect x="13" y="5" width="8.5" height="14" rx="1.5"/>
+          </svg>
+          <span>Çift</span>
+        </button>
+        <button class="pill-btn" id="quickRtl" type="button" title="Sağdan sola (manga)" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 12H5M10 7l-5 5 5 5"/>
+          </svg>
+          <span>RTL</span>
+        </button>
+        <button class="pill-btn" id="quickStrip" type="button" title="Dikey şerit (webtoon) modu (S)" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="3" width="12" height="7" rx="1.5"/><rect x="6" y="14" width="12" height="7" rx="1.5"/>
+          </svg>
+          <span>Şerit</span>
+        </button>
+        <button class="pill-btn" id="quickLoupe" type="button" title="Büyüteç (Z veya sağ tık basılı tut)" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/><path d="M11 8v6M8 11h6"/>
+          </svg>
+          <span>Büyüteç</span>
+        </button>
+      </div>
+
+      <div class="top-right">
+        <button class="icon-btn" id="sidebarBtn" type="button" title="Sayfalar (T)" aria-label="Sayfa panelini aç/kapat" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/><path d="M13.5 9h3.5"/><path d="M13.5 12h3.5"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="pinBtn" type="button" title="Çubukları sabitle / otomatik gizle (H)" aria-label="Çubukları sabitle">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 4h6l-1 6 3 3H7l3-3Z"/><path d="M12 13v7"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="settingsBtn" type="button" title="Ayarlar" aria-label="Ayarlar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3.2"/>
+            <path d="M19.2 13.4a7.6 7.6 0 0 0 0-2.8l2-1.5-2-3.4-2.3 1a7.7 7.7 0 0 0-2.4-1.4L14.2 2h-4l-.4 2.3A7.7 7.7 0 0 0 7.4 5.7l-2.3-1-2 3.4 2 1.5a7.6 7.6 0 0 0 0 2.8l-2 1.5 2 3.4 2.3-1a7.7 7.7 0 0 0 2.4 1.4l.4 2.3h4l.4-2.3a7.7 7.7 0 0 0 2.4-1.4l2.3 1 2-3.4Z"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="helpBtn" type="button" title="Kısayollar (?)" aria-label="Kısayollar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1.1.9-1.1 1.6v.4"/><path d="M12 17h.01"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="fullscreenBtn" type="button" title="Tam ekran (F)" aria-label="Tam ekran">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8.5 4.5h-4v4M15.5 4.5h4v4M8.5 19.5h-4v-4M15.5 19.5h4v-4"/>
+          </svg>
+        </button>
+        <button class="btn primary compact" id="openBtn" type="button" title="Dosya aç (O)">Aç</button>
+
+        <div class="win-controls" aria-label="Pencere denetimleri">
+          <button class="win-btn" id="winMinBtn" type="button" aria-label="Küçült" title="Küçült">
+            <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.15"><path d="M2 6h8"/></svg>
+          </button>
+          <button class="win-btn" id="winMaxBtn" type="button" aria-label="Ekranı kapla" title="Ekranı kapla">
+            <svg class="icon-max" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.1"><rect x="2" y="2" width="8" height="8"/></svg>
+            <svg class="icon-restore" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.1"><rect x="1.8" y="3.8" width="6.2" height="6.2"/><path d="M3.8 3.8V2h6.2v6.2H8.2"/></svg>
+          </button>
+          <button class="win-btn close" id="winCloseBtn" type="button" aria-label="Kapat" title="Kapat">
+            <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.15"><path d="m2.2 2.2 7.6 7.6M9.8 2.2 2.2 9.8"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="body">
+      <aside class="sidebar" id="sidebar" aria-label="Sayfalar">
+        <div class="thumbs" id="thumbs"></div>
+      </aside>
+
+      <main class="stage" id="stage">
+        <div class="pages" id="pages"></div>
+
+        <section class="home" id="empty">
+          <div class="home-inner" id="homeShelf" hidden>
+            <div class="hero-card" id="heroCard" hidden></div>
+            <div class="shelf-head">
+              <h2>Son Okunanlar</h2>
+              <div class="shelf-actions">
+                <button class="btn compact" id="shelfOpenBtn" type="button">Dosya Aç</button>
+                <button class="btn compact" id="shelfFolderBtn" type="button">Klasör Aç</button>
+              </div>
+            </div>
+            <div class="shelf-grid" id="shelfGrid"></div>
+            <p class="shelf-hint">Yeni bir CBZ, CBR, ZIP, RAR arşivini veya klasörü istediğin an pencereye sürükleyip bırakabilirsin.</p>
+          </div>
+
+          <div class="empty-fresh" id="emptyFresh">
+            <div class="empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 6.5C10.6 5.2 8.6 4.5 6 4.5H3.5v13H6c2.6 0 4.6.7 6 2 1.4-1.3 3.4-2 6-2h2.5v-13H18c-2.6 0-4.6.7-6 2Z"/>
+                <path d="M12 6.5v13"/>
+              </svg>
+            </div>
+            <h1>Çizgi roman keyfi, masaüstünde.</h1>
+            <p>CBZ / CBR / ZIP / RAR arşivini, bir klasör dolusu sayfayı ya da doğrudan görselleri sürükleyip bırak. Her şey cihazında kalır, hiçbir dosya yüklenmez.</p>
+            <div class="empty-actions">
+              <button class="btn primary" id="emptyOpen" type="button">Dosya Aç</button>
+              <button class="btn" id="emptyFolder" type="button">Klasör Aç</button>
+            </div>
+            <div class="chips" aria-hidden="true">
+              <span class="chip">CBZ</span><span class="chip">CBR</span><span class="chip">ZIP</span>
+              <span class="chip">RAR</span><span class="chip">JPG</span><span class="chip">PNG</span>
+              <span class="chip">WEBP</span><span class="chip">GIF</span>
+            </div>
+          </div>
+        </section>
+
+        <div class="next-issue-bar" id="nextIssueBar" hidden>
+          <span class="next-issue-text" id="nextIssueText">Sayı tamamlandı</span>
+          <button class="btn primary compact" id="nextIssueBtn" type="button">Sonraki Sayı →</button>
+        </div>
+
+        <div class="loupe" id="loupe" hidden aria-hidden="true">
+          <span class="loupe-badge" id="loupeBadge">2.2×</span>
+        </div>
+
+        <div class="mini-progress" id="miniProgress" aria-hidden="true">
+          <div class="mini-progress-fill" id="miniProgressFill"></div>
+        </div>
+
+        <div class="loader" id="loader" hidden>
+          <div class="spinner" aria-hidden="true"></div>
+          <div class="loader-text" id="loaderText">Açılıyor…</div>
+        </div>
+      </main>
+    </div>
+
+    <footer class="bottombar" id="bottombar">
+      <button class="icon-btn small" id="prevIssueBtn" type="button" title="Önceki sayı ([)" aria-label="Önceki sayı" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 12 12l6 6"/><path d="M6 6v12"/></svg>
+      </button>
+      <button class="icon-btn small" id="prevBtn" type="button" title="Önceki sayfa (←)" aria-label="Önceki sayfa" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
+      </button>
+
+      <div class="slider-wrap">
+        <div class="slider-preview" id="sliderPreview" hidden>
+          <img id="sliderPreviewImg" alt="">
+          <span id="sliderPreviewLabel">1</span>
+        </div>
+        <input class="slider" id="slider" type="range" min="0" max="0" value="0" step="1" aria-label="Sayfa" disabled>
+      </div>
+
+      <button class="icon-btn small" id="nextBtn" type="button" title="Sonraki sayfa (→)" aria-label="Sonraki sayfa" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg>
+      </button>
+      <button class="icon-btn small" id="nextIssueNavBtn" type="button" title="Sonraki sayı (])" aria-label="Sonraki sayı" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 6 6-6 6"/><path d="M18 6v12"/></svg>
+      </button>
+
+      <button class="page-label" id="pageLabel" type="button" title="Sayfaya git (G)" disabled>—</button>
+      <input class="page-jump" id="pageJumpInput" type="number" min="1" step="1" aria-label="Sayfa numarası" hidden>
+
+      <div class="spacer"></div>
+      <div class="zoom-group">
+        <button class="icon-btn small" id="zoomOutBtn" type="button" title="Uzaklaştır (-)" aria-label="Uzaklaştır" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>
+        </button>
+        <button class="zoom-label" id="zoomLabel" type="button" title="Yakınlaştırmayı sıfırla (0)" disabled>Sığdır</button>
+        <button class="icon-btn small" id="zoomInBtn" type="button" title="Yakınlaştır (+)" aria-label="Yakınlaştır" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <div class="settings" id="settings" aria-label="Ayarlar">
+    <div class="settings-section">
+      <div class="section-title">Okuma <span class="scope-badge" id="settingsScope">Genel</span></div>
+      <label class="switch-row"><span>Sağdan sola oku (manga)</span><input type="checkbox" id="optRtl"></label>
+      <label class="switch-row"><span>Çift sayfa</span><input type="checkbox" id="optSpread"></label>
+      <label class="switch-row"><span>İlk sayfa tek (kapak)</span><input type="checkbox" id="optCover"></label>
+      <label class="switch-row"><span>Dikey şerit (webtoon)</span><input type="checkbox" id="optStrip"></label>
+      <label class="switch-row"><span>Beyaz kenarları kırp</span><input type="checkbox" id="optTrim"></label>
+    </div>
+    <div class="settings-section">
+      <div class="section-title">Sığdırma</div>
+      <div class="segmented" id="fitGroup" role="group" aria-label="Sığdırma modu">
+        <button type="button" data-fit="height">Yüksekliğe</button>
+        <button type="button" data-fit="width">Genişliğe</button>
+        <button type="button" data-fit="original">Orijinal</button>
+      </div>
+      <label class="switch-row" style="margin-top:6px"><span>Sayfalar arası zoom'u koru</span><input type="checkbox" id="optKeepZoom"></label>
+      <label class="switch-row"><span>Çubukları sabit tut</span><input type="checkbox" id="optPinChrome"></label>
+    </div>
+    <div class="settings-section">
+      <div class="section-title">
+        <span>Ton / Gece</span>
+        <span class="tone-actions">
+          <button class="mini-link" id="toneNightBtn" type="button">Gece</button>
+          <button class="mini-link" id="toneResetBtn" type="button">Sıfırla</button>
+        </span>
+      </div>
+      <div class="range-row">
+        <span>Parlaklık</span>
+        <input type="range" id="optBrightness" min="60" max="120" step="2" value="100">
+        <output id="valBrightness">100%</output>
+      </div>
+      <div class="range-row">
+        <span>Kontrast</span>
+        <input type="range" id="optContrast" min="80" max="140" step="2" value="100">
+        <output id="valContrast">100%</output>
+      </div>
+      <div class="range-row">
+        <span>Sıcak ton</span>
+        <input type="range" id="optWarmth" min="0" max="45" step="1" value="0">
+        <output id="valWarmth">0%</output>
+      </div>
+    </div>
+    <div class="settings-section" id="assocSection">
+      <div class="section-title">Windows Entegrasyonu</div>
+      <div class="assoc-row">
+        <span class="assoc-status" id="assocStatus">Kayıtlı değil</span>
+        <button class="btn compact" id="assocBtn" type="button">.cbz / .cbr Kaydet</button>
+      </div>
+      <p class="settings-hint">Yönetici izni istemeden “Birlikte Aç” listesine ekler.</p>
+    </div>
+  </div>
+
+  <div class="drop" id="drop" aria-hidden="true">
+    <div class="drop-card">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="42" height="42">
+        <path d="M12 16V4.5"/><path d="m7 9.5 5-5 5 5"/><path d="M4.5 15v3A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5v-3"/>
+      </svg>
+      <strong>Bırak ve okumaya başla</strong>
+      <span>CBZ, CBR, ZIP, RAR, görsel dosyaları veya klasör</span>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="overlay" id="helpOverlay" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+      <div class="dialog-head">
+        <h2 id="helpTitle">Kısayollar</h2>
+        <button class="icon-btn" id="helpClose" type="button" aria-label="Kapat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="kbd-grid">
+        <span><kbd>→</kbd> / <kbd>Boşluk</kbd> / <kbd>D</kbd></span><span>Sonraki sayfa</span>
+        <span><kbd>←</kbd> / <kbd>A</kbd></span><span>Önceki sayfa</span>
+        <span><kbd>[</kbd> / <kbd>]</kbd></span><span>Önceki / sonraki sayı</span>
+        <span><kbd>Home</kbd> / <kbd>End</kbd></span><span>İlk / son sayfa</span>
+        <span><kbd>G</kbd></span><span>Sayfa numarasına git</span>
+        <span><kbd>S</kbd></span><span>Dikey şerit (webtoon) modu</span>
+        <span><kbd>C</kbd></span><span>Beyaz kenar kırpma</span>
+        <span><kbd>P</kbd></span><span>Çift sayfa eşleşmesini kaydır</span>
+        <span><kbd>Z</kbd> / Sağ tık basılı tut</span><span>Büyüteç (tekerlek: oran)</span>
+        <span><kbd>H</kbd></span><span>Çubukları sabitle / gizle</span>
+        <span><kbd>Ctrl</kbd> + tekerlek</span><span>Yakınlaştır / uzaklaştır</span>
+        <span><kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd></span><span>Yakınlaştır / sığdır</span>
+        <span><kbd>T</kbd></span><span>Sayfa paneli</span>
+        <span><kbd>Backspace</kbd></span><span>Ana menü / Kütüphane</span>
+        <span><kbd>F</kbd></span><span>Tam ekran</span>
+        <span><kbd>O</kbd></span><span>Dosya aç</span>
+        <span><kbd>Esc</kbd></span><span>Panel / büyüteç kapat</span>
+      </div>
+      <p class="dialog-note">Genişliğe sığdır modunda sayfa dibine/başına gelince tekerleği tekrar çevirmek sonraki/önceki sayfaya geçer. Her kitabın okuma ayarları ayrı hatırlanır.</p>
+    </div>
+  </div>
+
+  <input type="file" id="fileInput" accept=".cbz,.cbr,.zip,.rar,image/*" multiple hidden>
+  <input type="file" id="folderInput" webkitdirectory multiple hidden>
+
+  <script src="js/zip.js"></script>
+  <script src="js/viewer.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>

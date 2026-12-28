@@ -1,0 +1,41 @@
+name: Build Windows Release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Kare.exe
+        shell: powershell
+        run: .\src\build.ps1
+
+      - name: Package portable archive
+        shell: powershell
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP 'Kare-portable'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item .\Kare.exe $stage -Force
+          Copy-Item .\Microsoft.Web.WebView2.Core.dll $stage -Force
+          Copy-Item .\Microsoft.Web.WebView2.WinForms.dll $stage -Force
+          Copy-Item .\WebView2Loader.dll $stage -Force
+          Copy-Item .\app $stage -Recurse -Force
+          Copy-Item .\README.md $stage -Force
+          Copy-Item .\LICENSE $stage -Force
+          Compress-Archive -Path "$stage\*" -DestinationPath .\Kare-windows-x64.zip -Force
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kare-windows-x64
+          path: Kare-windows-x64.zip
+          if-no-files-found: error
