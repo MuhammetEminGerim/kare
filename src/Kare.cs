@@ -1,13 +1,16 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -601,6 +604,673 @@ namespace Kare
         }
     }
 
+    internal sealed class CloudConfig
+    {
+        public long ApiId;
+        public string ApiHash;
+        public long ChatId;
+        public int TopicId;
+        public int CacheLimitMb;
+        public bool PrefetchNext;
+        public long CoversLastMsgId;
+
+        public CloudConfig()
+        {
+            ChatId = -1005983252781L;
+            TopicId = 1;
+            CacheLimitMb = 1024;
+            PrefetchNext = true;
+            ApiHash = string.Empty;
+        }
+    }
+
+    internal static class CloudPaths
+    {
+        internal static string BaseDir
+        {
+            get
+            {
+                return Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "Kare",
+                    "cloud");
+            }
+        }
+
+        internal static string ConfigPath { get { return Path.Combine(BaseDir, "config.dat"); } }
+        internal static string CatalogPath { get { return Path.Combine(BaseDir, "catalog.json"); } }
+        internal static string CoversDir { get { return Path.Combine(BaseDir, "covers"); } }
+        internal static string CacheDir { get { return Path.Combine(BaseDir, "cache"); } }
+        internal static string CacheIndexPath { get { return Path.Combine(BaseDir, "cache-index.json"); } }
+
+        internal static bool IsSafeId(string id)
+        {
+            if (string.IsNullOrEmpty(id) || id.Length > 64) return false;
+            for (int i = 0; i < id.Length; i++)
+            {
+                char c = id[i];
+                bool ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '-';
+                if (!ok) return false;
+            }
+            return true;
+        }
+
+        internal static string FindCoverFile(string id)
+        {
+            if (!IsSafeId(id)) return null;
+            string[] exts = new string[] { ".webp", ".jpg", ".jpeg", ".png" };
+            for (int i = 0; i < exts.Length; i++)
+            {
+                string candidate = Path.Combine(CoversDir, id + exts[i]);
+                try { if (File.Exists(candidate)) return candidate; } catch { }
+            }
+            return null;
+        }
+
+        internal static string GetMime(string path)
+        {
+            string ext = (Path.GetExtension(path) ?? string.Empty).ToLowerInvariant();
+            if (ext == ".webp") return "image/webp";
+            if (ext == ".png") return "image/png";
+            if (ext == ".jpg" || ext == ".jpeg") return "image/jpeg";
+            return "application/octet-stream";
+        }
+    }
+
+    internal static class CloudConfigStore
+    {
+        private static readonly object Sync = new object();
+        private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("Kare.CloudConfig.v1");
+
+        internal static CloudConfig Load()
+        {
+            lock (Sync)
+            {
+                CloudConfig cfg = new CloudConfig();
+                try
+                {
+                    if (!File.Exists(CloudPaths.ConfigPath)) return cfg;
+                    byte[] enc = File.ReadAllBytes(CloudPaths.ConfigPath);
+                    byte[] raw = ProtectedData.Unprotect(enc, Entropy, DataProtectionScope.CurrentUser);
+                    string json = Encoding.UTF8.GetString(raw);
+                    cfg.ApiId = ArchiveHelper.JsonGetLong(json, "apiId");
+                    cfg.ApiHash = ArchiveHelper.JsonGetString(json, "apiHash") ?? string.Empty;
+                    long chatId = ArchiveHelper.JsonGetLong(json, "chatId");
+                    if (chatId != 0) cfg.ChatId = chatId;
+                    long topicId = ArchiveHelper.JsonGetLong(json, "topicId");
+                    if (topicId > 0) cfg.TopicId = (int)topicId;
+                    long limit = ArchiveHelper.JsonGetLong(json, "cacheLimitMb");
+                    if (limit >= 128) cfg.CacheLimitMb = (int)limit;
+                    if (json.IndexOf("\"prefetchNext\"", StringComparison.Ordinal) >= 0)
+                    {
+                        cfg.PrefetchNext = ArchiveHelper.JsonGetBool(json, "prefetchNext");
+                    }
+                    cfg.CoversLastMsgId = ArchiveHelper.JsonGetLong(json, "coversLastMsgId");
+                }
+                catch
+                {
+                }
+                return cfg;
+            }
+        }
+
+        internal static void Save(CloudConfig cfg)
+        {
+            if (cfg == null) return;
+            lock (Sync)
+            {
+                try
+                {
+                    Directory.CreateDirectory(CloudPaths.BaseDir);
+                    StringBuilder sb = new StringBuilder(256);
+                    sb.Append('{');
+                    sb.Append("\"apiId\":").Append(cfg.ApiId.ToString(CultureInfo.InvariantCulture));
+                    sb.Append(",\"apiHash\":\"").Append(ArchiveHelper.JsonEscape(cfg.ApiHash ?? string.Empty)).Append('"');
+                    sb.Append(",\"chatId\":").Append(cfg.ChatId.ToString(CultureInfo.InvariantCulture));
+                    sb.Append(",\"topicId\":").Append(cfg.TopicId.ToString(CultureInfo.InvariantCulture));
+                    sb.Append(",\"cacheLimitMb\":").Append(cfg.CacheLimitMb.ToString(CultureInfo.InvariantCulture));
+                    sb.Append(",\"prefetchNext\":").Append(cfg.PrefetchNext ? "true" : "false");
+                    sb.Append(",\"coversLastMsgId\":").Append(cfg.CoversLastMsgId.ToString(CultureInfo.InvariantCulture));
+                    sb.Append('}');
+                    byte[] raw = Encoding.UTF8.GetBytes(sb.ToString());
+                    byte[] enc = ProtectedData.Protect(raw, Entropy, DataProtectionScope.CurrentUser);
+                    File.WriteAllBytes(CloudPaths.ConfigPath, enc);
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        internal static string BuildPublicConfigJson(CloudConfig cfg)
+        {
+            if (cfg == null) cfg = Load();
+            bool hasCatalog = File.Exists(CloudPaths.CatalogPath);
+            StringBuilder sb = new StringBuilder(256);
+            sb.Append("{\"type\":\"cloud-config\"");
+            sb.Append(",\"apiId\":").Append(cfg.ApiId.ToString(CultureInfo.InvariantCulture));
+            sb.Append(",\"hasApiHash\":").Append(!string.IsNullOrEmpty(cfg.ApiHash) ? "true" : "false");
+            sb.Append(",\"chatId\":").Append(cfg.ChatId.ToString(CultureInfo.InvariantCulture));
+            sb.Append(",\"topicId\":").Append(cfg.TopicId.ToString(CultureInfo.InvariantCulture));
+            sb.Append(",\"cacheLimitMb\":").Append(cfg.CacheLimitMb.ToString(CultureInfo.InvariantCulture));
+            sb.Append(",\"prefetchNext\":").Append(cfg.PrefetchNext ? "true" : "false");
+            sb.Append(",\"hasCatalog\":").Append(hasCatalog ? "true" : "false");
+            sb.Append('}');
+            return sb.ToString();
+        }
+    }
+
+    internal sealed class CloudCacheEntry
+    {
+        public string Id;
+        public string FileName;
+        public long Size;
+        public long LastAccessed;
+        public bool Pinned;
+    }
+
+    internal static class CloudCacheStore
+    {
+        private static readonly object Sync = new object();
+
+        private static List<CloudCacheEntry> LoadLocked()
+        {
+            List<CloudCacheEntry> list = new List<CloudCacheEntry>();
+            try
+            {
+                if (!File.Exists(CloudPaths.CacheIndexPath)) return list;
+                string raw = File.ReadAllText(CloudPaths.CacheIndexPath, Encoding.UTF8);
+                int idx = 0;
+                while (idx < raw.Length)
+                {
+                    int s = raw.IndexOf('{', idx);
+                    if (s < 0) break;
+                    int e = FindEnd(raw, s);
+                    if (e < 0) break;
+                    string obj = raw.Substring(s, e - s + 1);
+                    idx = e + 1;
+                    CloudCacheEntry item = new CloudCacheEntry();
+                    item.Id = ArchiveHelper.JsonGetString(obj, "id");
+                    item.FileName = ArchiveHelper.JsonGetString(obj, "fileName");
+                    item.Size = ArchiveHelper.JsonGetLong(obj, "size");
+                    item.LastAccessed = ArchiveHelper.JsonGetLong(obj, "lastAccessed");
+                    item.Pinned = ArchiveHelper.JsonGetBool(obj, "pinned");
+                    if (!CloudPaths.IsSafeId(item.Id) || string.IsNullOrEmpty(item.FileName)) continue;
+                    string full = Path.Combine(CloudPaths.CacheDir, item.FileName);
+                    if (!File.Exists(full)) continue;
+                    list.Add(item);
+                }
+            }
+            catch
+            {
+            }
+            return list;
+        }
+
+        private static int FindEnd(string raw, int start)
+        {
+            bool inStr = false;
+            bool esc = false;
+            int depth = 0;
+            for (int i = start; i < raw.Length; i++)
+            {
+                char c = raw[i];
+                if (inStr)
+                {
+                    if (esc) esc = false;
+                    else if (c == '\\') esc = true;
+                    else if (c == '"') inStr = false;
+                    continue;
+                }
+                if (c == '"') inStr = true;
+                else if (c == '{') depth++;
+                else if (c == '}')
+                {
+                    depth--;
+                    if (depth == 0) return i;
+                }
+            }
+            return -1;
+        }
+
+        private static void SaveLocked(List<CloudCacheEntry> list)
+        {
+            try
+            {
+                Directory.CreateDirectory(CloudPaths.BaseDir);
+                StringBuilder sb = new StringBuilder(list.Count * 120 + 8);
+                sb.Append('[');
+                for (int i = 0; i < list.Count; i++)
+                {
+                    CloudCacheEntry e = list[i];
+                    if (i > 0) sb.Append(',');
+                    sb.Append("{\"id\":\"").Append(ArchiveHelper.JsonEscape(e.Id)).Append('"');
+                    sb.Append(",\"fileName\":\"").Append(ArchiveHelper.JsonEscape(e.FileName)).Append('"');
+                    sb.Append(",\"size\":").Append(e.Size.ToString(CultureInfo.InvariantCulture));
+                    sb.Append(",\"lastAccessed\":").Append(e.LastAccessed.ToString(CultureInfo.InvariantCulture));
+                    sb.Append(",\"pinned\":").Append(e.Pinned ? "true" : "false");
+                    sb.Append('}');
+                }
+                sb.Append(']');
+                File.WriteAllText(CloudPaths.CacheIndexPath, sb.ToString(), new UTF8Encoding(false));
+            }
+            catch
+            {
+            }
+        }
+
+        internal static string GetTargetPath(string id, string ext)
+        {
+            string cleanExt = (ext ?? string.Empty).Trim().TrimStart('.').ToLowerInvariant();
+            if (string.IsNullOrEmpty(cleanExt)) cleanExt = "cbz";
+            for (int i = 0; i < cleanExt.Length; i++)
+            {
+                char c = cleanExt[i];
+                if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))) { cleanExt = "cbz"; break; }
+            }
+            return Path.Combine(CloudPaths.CacheDir, id + "." + cleanExt);
+        }
+
+        internal static string GetCachedPath(string id)
+        {
+            if (!CloudPaths.IsSafeId(id)) return null;
+            lock (Sync)
+            {
+                List<CloudCacheEntry> list = LoadLocked();
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (string.Equals(list[i].Id, id, StringComparison.OrdinalIgnoreCase))
+                    {
+                        string full = Path.Combine(CloudPaths.CacheDir, list[i].FileName);
+                        if (File.Exists(full))
+                        {
+                            list[i].LastAccessed = ArchiveHelper.ToUnixTimeMs(DateTime.UtcNow);
+                            SaveLocked(list);
+                            return full;
+                        }
+                    }
+                }
+                return null;
+            }
+        }
+
+        internal static void RegisterCached(string id, string fullPath, bool? pinOverride, int limitMb)
+        {
+            if (!CloudPaths.IsSafeId(id) || string.IsNullOrEmpty(fullPath) || !File.Exists(fullPath)) return;
+            FileInfo info = new FileInfo(fullPath);
+            string fileName = Path.GetFileName(fullPath);
+            long now = ArchiveHelper.ToUnixTimeMs(DateTime.UtcNow);
+            lock (Sync)
+            {
+                List<CloudCacheEntry> list = LoadLocked();
+                CloudCacheEntry entry = null;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (string.Equals(list[i].Id, id, StringComparison.OrdinalIgnoreCase))
+                    {
+                        entry = list[i];
+                        break;
+                    }
+                }
+                if (entry == null)
+                {
+                    entry = new CloudCacheEntry();
+                    entry.Id = id;
+                    list.Add(entry);
+                }
+                entry.FileName = fileName;
+                entry.Size = info.Length;
+                entry.LastAccessed = now;
+                if (pinOverride.HasValue) entry.Pinned = pinOverride.Value;
+
+                EvictLocked(list, id, limitMb);
+                SaveLocked(list);
+            }
+        }
+
+        internal static bool SetPinned(string id, bool pinned, int limitMb)
+        {
+            if (!CloudPaths.IsSafeId(id)) return false;
+            lock (Sync)
+            {
+                List<CloudCacheEntry> list = LoadLocked();
+                bool found = false;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (string.Equals(list[i].Id, id, StringComparison.OrdinalIgnoreCase))
+                    {
+                        list[i].Pinned = pinned;
+                        list[i].LastAccessed = ArchiveHelper.ToUnixTimeMs(DateTime.UtcNow);
+                        found = true;
+                        break;
+                    }
+                }
+                if (found)
+                {
+                    if (!pinned) EvictLocked(list, null, limitMb);
+                    SaveLocked(list);
+                }
+                return found;
+            }
+        }
+
+        internal static void EvictAllUnpinned()
+        {
+            lock (Sync)
+            {
+                List<CloudCacheEntry> list = LoadLocked();
+                for (int i = list.Count - 1; i >= 0; i--)
+                {
+                    if (list[i].Pinned) continue;
+                    string full = Path.Combine(CloudPaths.CacheDir, list[i].FileName);
+                    try { if (File.Exists(full)) File.Delete(full); } catch { }
+                    list.RemoveAt(i);
+                }
+                SaveLocked(list);
+            }
+        }
+
+        private static void EvictLocked(List<CloudCacheEntry> list, string protectId, int limitMb)
+        {
+            long limitBytes = Math.Max(128L, (long)limitMb) * 1024L * 1024L;
+            long total = 0;
+            for (int i = 0; i < list.Count; i++) total += list[i].Size;
+            if (total <= limitBytes) return;
+
+            List<CloudCacheEntry> candidates = new List<CloudCacheEntry>();
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].Pinned) continue;
+                if (!string.IsNullOrEmpty(protectId) && string.Equals(list[i].Id, protectId, StringComparison.OrdinalIgnoreCase)) continue;
+                candidates.Add(list[i]);
+            }
+            candidates.Sort(delegate(CloudCacheEntry a, CloudCacheEntry b)
+            {
+                return a.LastAccessed.CompareTo(b.LastAccessed);
+            });
+
+            for (int i = 0; i < candidates.Count && total > limitBytes; i++)
+            {
+                CloudCacheEntry victim = candidates[i];
+                string full = Path.Combine(CloudPaths.CacheDir, victim.FileName);
+                try { if (File.Exists(full)) File.Delete(full); } catch { }
+                list.Remove(victim);
+                total -= victim.Size;
+            }
+        }
+
+        internal static string BuildStatusJson(int limitMb)
+        {
+            lock (Sync)
+            {
+                List<CloudCacheEntry> list = LoadLocked();
+                long total = 0;
+                long pinnedBytes = 0;
+                int pinnedCount = 0;
+                StringBuilder cachedArr = new StringBuilder(128);
+                StringBuilder pinnedArr = new StringBuilder(64);
+                for (int i = 0; i < list.Count; i++)
+                {
+                    CloudCacheEntry e = list[i];
+                    total += e.Size;
+                    if (i > 0) cachedArr.Append(',');
+                    cachedArr.Append('"').Append(ArchiveHelper.JsonEscape(e.Id)).Append('"');
+                    if (e.Pinned)
+                    {
+                        pinnedBytes += e.Size;
+                        if (pinnedCount > 0) pinnedArr.Append(',');
+                        pinnedArr.Append('"').Append(ArchiveHelper.JsonEscape(e.Id)).Append('"');
+                        pinnedCount++;
+                    }
+                }
+                StringBuilder sb = new StringBuilder(256 + cachedArr.Length + pinnedArr.Length);
+                sb.Append("{\"type\":\"cloud-cache-status\"");
+                sb.Append(",\"totalBytes\":").Append(total.ToString(CultureInfo.InvariantCulture));
+                sb.Append(",\"pinnedBytes\":").Append(pinnedBytes.ToString(CultureInfo.InvariantCulture));
+                sb.Append(",\"count\":").Append(list.Count.ToString(CultureInfo.InvariantCulture));
+                sb.Append(",\"pinnedCount\":").Append(pinnedCount.ToString(CultureInfo.InvariantCulture));
+                sb.Append(",\"limitMb\":").Append(limitMb.ToString(CultureInfo.InvariantCulture));
+                sb.Append(",\"cachedIds\":[").Append(cachedArr.ToString()).Append(']');
+                sb.Append(",\"pinnedIds\":[").Append(pinnedArr.ToString()).Append("]}");
+                return sb.ToString();
+            }
+        }
+    }
+
+    internal sealed class JsonRpcWorker : IDisposable
+    {
+        private readonly string _scriptName;
+        private readonly string _extraArg;
+        private readonly Action<string> _onEvent;
+        private readonly object _startLock = new object();
+        private readonly object _writeLock = new object();
+        private readonly ConcurrentDictionary<string, TaskCompletionSource<string>> _pending =
+            new ConcurrentDictionary<string, TaskCompletionSource<string>>();
+
+        private Process _proc;
+        private long _seq;
+        private bool _disposed;
+
+        public JsonRpcWorker(string scriptName, string extraArg, Action<string> onEvent)
+        {
+            _scriptName = scriptName;
+            _extraArg = extraArg;
+            _onEvent = onEvent;
+        }
+
+        private static string FindPython()
+        {
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            List<string> candidates = new List<string>();
+            if (!string.IsNullOrEmpty(local))
+            {
+                string pyRoot = Path.Combine(local, "Programs", "Python");
+                if (Directory.Exists(pyRoot))
+                {
+                    try
+                    {
+                        string[] dirs = Directory.GetDirectories(pyRoot, "Python3*");
+                        Array.Sort(dirs);
+                        for (int i = dirs.Length - 1; i >= 0; i--)
+                        {
+                            candidates.Add(Path.Combine(dirs[i], "python.exe"));
+                        }
+                    }
+                    catch { }
+                }
+            }
+            string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+            string[] parts = pathEnv.Split(Path.PathSeparator);
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string d = (parts[i] ?? string.Empty).Trim();
+                if (string.IsNullOrEmpty(d)) continue;
+                if (d.IndexOf("WindowsApps", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                candidates.Add(Path.Combine(d, "python.exe"));
+            }
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                try { if (File.Exists(candidates[i])) return candidates[i]; } catch { }
+            }
+            return "python";
+        }
+
+        private string FindScriptPath()
+        {
+            string exeDir = Path.GetDirectoryName(Application.ExecutablePath) ?? string.Empty;
+            string[] candidates = new string[]
+            {
+                Path.Combine(exeDir, "src", _scriptName),
+                Path.Combine(exeDir, _scriptName)
+            };
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                if (File.Exists(candidates[i])) return candidates[i];
+            }
+            throw new FileNotFoundException("Yardımcı betik bulunamadı: " + _scriptName);
+        }
+
+        private void EnsureStarted()
+        {
+            lock (_startLock)
+            {
+                if (_disposed) throw new ObjectDisposedException("JsonRpcWorker");
+                if (_proc != null && !_proc.HasExited) return;
+
+                string python = FindPython();
+                string script = FindScriptPath();
+                string args = "-u \"" + script + "\"";
+                if (!string.IsNullOrEmpty(_extraArg))
+                {
+                    args += " \"" + _extraArg + "\"";
+                }
+
+                ProcessStartInfo psi = new ProcessStartInfo(python, args);
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.RedirectStandardInput = true;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                psi.StandardOutputEncoding = Encoding.UTF8;
+                psi.StandardErrorEncoding = Encoding.UTF8;
+                psi.EnvironmentVariables["PYTHONUTF8"] = "1";
+                psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+
+                Process p = new Process();
+                p.StartInfo = psi;
+                p.Start();
+                _proc = p;
+
+                Task.Run(delegate { ReadLoop(p); });
+                Task.Run(delegate
+                {
+                    try { while (p.StandardError.ReadLine() != null) { } } catch { }
+                });
+            }
+        }
+
+        private void ReadLoop(Process p)
+        {
+            try
+            {
+                string line;
+                while ((line = p.StandardOutput.ReadLine()) != null)
+                {
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    string msgType = ArchiveHelper.JsonGetString(line, "type");
+                    if (msgType == "res")
+                    {
+                        string id = ArchiveHelper.JsonGetString(line, "id");
+                        TaskCompletionSource<string> tcs;
+                        if (!string.IsNullOrEmpty(id) && _pending.TryRemove(id, out tcs))
+                        {
+                            tcs.TrySetResult(line);
+                        }
+                    }
+                    else if (msgType == "event" && _onEvent != null)
+                    {
+                        _onEvent(line);
+                    }
+                }
+            }
+            catch
+            {
+            }
+            finally
+            {
+                foreach (KeyValuePair<string, TaskCompletionSource<string>> kv in _pending)
+                {
+                    TaskCompletionSource<string> tcs;
+                    if (_pending.TryRemove(kv.Key, out tcs))
+                    {
+                        tcs.TrySetException(new InvalidOperationException("Arka plan yardımcı süreci kapandı."));
+                    }
+                }
+            }
+        }
+
+        public Task<string> CallAsync(string payloadWithoutId, int timeoutMs)
+        {
+            EnsureStarted();
+            string id = "w" + Interlocked.Increment(ref _seq).ToString(CultureInfo.InvariantCulture);
+            TaskCompletionSource<string> tcs = new TaskCompletionSource<string>();
+            _pending[id] = tcs;
+
+            string trimmed = (payloadWithoutId ?? "{}").Trim();
+            string line;
+            if (trimmed.StartsWith("{"))
+            {
+                line = "{\"id\":\"" + id + "\"," + trimmed.Substring(1);
+            }
+            else
+            {
+                line = "{\"id\":\"" + id + "\"}";
+            }
+
+            try
+            {
+                lock (_writeLock)
+                {
+                    if (_proc == null || _proc.HasExited)
+                    {
+                        throw new InvalidOperationException("Yardımcı süreç çalışmıyor.");
+                    }
+                    byte[] bytes = Encoding.UTF8.GetBytes(line + "\n");
+                    _proc.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
+                    _proc.StandardInput.BaseStream.Flush();
+                }
+            }
+            catch (Exception ex)
+            {
+                TaskCompletionSource<string> removed;
+                _pending.TryRemove(id, out removed);
+                tcs.TrySetException(ex);
+                return tcs.Task;
+            }
+
+            if (timeoutMs > 0)
+            {
+                Task.Delay(timeoutMs).ContinueWith(delegate
+                {
+                    TaskCompletionSource<string> expired;
+                    if (_pending.TryRemove(id, out expired))
+                    {
+                        expired.TrySetException(new TimeoutException("İstek zaman aşımına uğradı."));
+                    }
+                });
+            }
+            return tcs.Task;
+        }
+
+        public void Dispose()
+        {
+            _disposed = true;
+            Process p = _proc;
+            _proc = null;
+            if (p != null)
+            {
+                try
+                {
+                    if (!p.HasExited)
+                    {
+                        lock (_writeLock)
+                        {
+                            byte[] b = Encoding.UTF8.GetBytes("{\"cmd\":\"shutdown\"}\n");
+                            p.StandardInput.BaseStream.Write(b, 0, b.Length);
+                            p.StandardInput.BaseStream.Flush();
+                        }
+                        if (!p.WaitForExit(1200)) p.Kill();
+                    }
+                }
+                catch
+                {
+                    try { if (!p.HasExited) p.Kill(); } catch { }
+                }
+                try { p.Dispose(); } catch { }
+            }
+        }
+    }
+
     internal static class ArchiveHelper
     {
         private static readonly HashSet<string> ImageExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -636,6 +1306,38 @@ namespace Kare
             return head != null && head.Length >= 6 &&
                 head[0] == 0x52 && head[1] == 0x61 && head[2] == 0x72 &&
                 head[3] == 0x21 && head[4] == 0x1A && head[5] == 0x07;
+        }
+
+        internal static bool IsPdfMagic(string path)
+        {
+            byte[] head = ReadMagic(path, 64);
+            if (head == null || head.Length < 5) return false;
+            for (int i = 0; i <= head.Length - 5; i++)
+            {
+                if (head[i] == 0x25 && head[i + 1] == 0x50 && head[i + 2] == 0x44 &&
+                    head[i + 3] == 0x46 && head[i + 4] == 0x2D)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        internal static string DetectFormat(string path)
+        {
+            string ext = (Path.GetExtension(path) ?? string.Empty).ToLowerInvariant();
+
+            // 1) Once sihirli baytlara (magic bytes) bak — uzanti yanlis olsa bile gercek bicimle ac.
+            if (IsZipMagic(path)) return ext == ".epub" ? "epub" : "zip";
+            if (IsRarMagic(path)) return "rar";
+            if (IsPdfMagic(path)) return "pdf";
+
+            // 2) Hicbir imza eslesmezse uzantiya don.
+            if (ext == ".pdf") return "pdf";
+            if (ext == ".epub") return "epub";
+            if (ext == ".cbz" || ext == ".zip") return "zip";
+            if (ext == ".cbr" || ext == ".rar") return "rar";
+            return null;
         }
 
         private static byte[] ReadMagic(string path, int count)
@@ -791,7 +1493,7 @@ namespace Kare
         internal static bool IsSupportedArchiveExtension(string filePath)
         {
             string ext = (Path.GetExtension(filePath) ?? string.Empty).ToLowerInvariant();
-            return ext == ".cbz" || ext == ".cbr" || ext == ".zip" || ext == ".rar";
+            return ext == ".cbz" || ext == ".cbr" || ext == ".zip" || ext == ".rar" || ext == ".pdf" || ext == ".epub";
         }
 
         internal static NeighborPair GetNeighbors(string filePath)
@@ -1385,6 +2087,11 @@ namespace Kare
         private ArchiveSession _currentSession;
         private string _activeZipToken;
         private string _activeZipPath;
+        private string _pdfSessionId;
+        private string _pdfRootDir;
+        private JsonRpcWorker _tgWorker;
+        private JsonRpcWorker _pdfWorker;
+        private readonly object _workerLock = new object();
         private bool _initialDispatched;
         private Icon _appIcon;
         private Panel _fatalPanel;
@@ -2130,18 +2837,606 @@ namespace Kare
                         PostJsonSafe(LibraryStore.BuildLibraryJson());
                     });
                 }
+                return;
+            }
+
+            if (msgType == "open-pdf")
+            {
+                string requestId = ArchiveHelper.JsonGetString(json, "requestId") ?? string.Empty;
+                string name = ArchiveHelper.JsonGetString(json, "name");
+                string diskPath = ExtractDiskPath(e.AdditionalObjects);
+                if (string.IsNullOrEmpty(diskPath))
+                {
+                    PostJsonSafe(ArchiveHelper.BuildErrorJson("archive-error", requestId, "PDF dosya yolu alınamadı."));
+                    return;
+                }
+                OpenPdfFromPath(diskPath, name, requestId, null);
+                return;
+            }
+
+            if (msgType == "open-external-file")
+            {
+                string target = ArchiveHelper.JsonGetString(json, "path");
+                if (!string.IsNullOrEmpty(target) && File.Exists(target))
+                {
+                    try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch { }
+                }
+                return;
+            }
+
+            if (msgType == "cloud-init")
+            {
+                CloudConfig cfg = CloudConfigStore.Load();
+                PostJsonSafe(CloudConfigStore.BuildPublicConfigJson(cfg));
+                PostJsonSafe(CloudCacheStore.BuildStatusJson(cfg.CacheLimitMb));
+                Task.Run(delegate { QueryTelegramStatusAsync(cfg); });
+                return;
+            }
+
+            if (msgType == "cloud-save-config")
+            {
+                CloudConfig cfg = CloudConfigStore.Load();
+                long apiId = ArchiveHelper.JsonGetLong(json, "apiId");
+                string apiHash = ArchiveHelper.JsonGetString(json, "apiHash");
+                long chatId = ArchiveHelper.JsonGetLong(json, "chatId");
+                long topicId = ArchiveHelper.JsonGetLong(json, "topicId");
+                long limitMb = ArchiveHelper.JsonGetLong(json, "cacheLimitMb");
+                if (apiId > 0) cfg.ApiId = apiId;
+                if (!string.IsNullOrEmpty(apiHash)) cfg.ApiHash = apiHash.Trim();
+                if (chatId != 0) cfg.ChatId = chatId;
+                if (topicId > 0) cfg.TopicId = (int)topicId;
+                if (limitMb >= 128) cfg.CacheLimitMb = (int)limitMb;
+                if (json.IndexOf("\"prefetchNext\"", StringComparison.Ordinal) >= 0)
+                {
+                    cfg.PrefetchNext = ArchiveHelper.JsonGetBool(json, "prefetchNext");
+                }
+                CloudConfigStore.Save(cfg);
+                PostJsonSafe(CloudConfigStore.BuildPublicConfigJson(cfg));
+                PostJsonSafe(CloudCacheStore.BuildStatusJson(cfg.CacheLimitMb));
+                return;
+            }
+
+            if (msgType == "cloud-auth-send")
+            {
+                CloudConfig cfg = CloudConfigStore.Load();
+                long apiId = ArchiveHelper.JsonGetLong(json, "apiId");
+                string apiHash = ArchiveHelper.JsonGetString(json, "apiHash");
+                string phone = ArchiveHelper.JsonGetString(json, "phone") ?? string.Empty;
+                if (apiId > 0) cfg.ApiId = apiId;
+                if (!string.IsNullOrEmpty(apiHash)) cfg.ApiHash = apiHash.Trim();
+                CloudConfigStore.Save(cfg);
+                PostJsonSafe(CloudConfigStore.BuildPublicConfigJson(cfg));
+                Task.Run(delegate
+                {
+                    try
+                    {
+                        string req = "{\"cmd\":\"auth_send_code\",\"api_id\":" + cfg.ApiId.ToString(CultureInfo.InvariantCulture) +
+                            ",\"api_hash\":\"" + ArchiveHelper.JsonEscape(cfg.ApiHash) +
+                            "\",\"phone\":\"" + ArchiveHelper.JsonEscape(phone) + "\"}";
+                        string res = GetTgWorker().CallAsync(req, 60000).Result;
+                        PostJsonSafe("{\"type\":\"cloud-auth-result\",\"step\":\"send\",\"payload\":" + res + "}");
+                    }
+                    catch (Exception ex)
+                    {
+                        PostJsonSafe("{\"type\":\"cloud-auth-result\",\"step\":\"send\",\"payload\":{\"ok\":false,\"error\":\"" +
+                            ArchiveHelper.JsonEscape(UnwrapMsg(ex)) + "\"}}");
+                    }
+                });
+                return;
+            }
+
+            if (msgType == "cloud-auth-signin")
+            {
+                string phone = ArchiveHelper.JsonGetString(json, "phone") ?? string.Empty;
+                string code = ArchiveHelper.JsonGetString(json, "code") ?? string.Empty;
+                Task.Run(delegate
+                {
+                    try
+                    {
+                        string req = "{\"cmd\":\"auth_sign_in\",\"phone\":\"" + ArchiveHelper.JsonEscape(phone) +
+                            "\",\"code\":\"" + ArchiveHelper.JsonEscape(code) + "\"}";
+                        string res = GetTgWorker().CallAsync(req, 60000).Result;
+                        PostJsonSafe("{\"type\":\"cloud-auth-result\",\"step\":\"signin\",\"payload\":" + res + "}");
+                    }
+                    catch (Exception ex)
+                    {
+                        PostJsonSafe("{\"type\":\"cloud-auth-result\",\"step\":\"signin\",\"payload\":{\"ok\":false,\"error\":\"" +
+                            ArchiveHelper.JsonEscape(UnwrapMsg(ex)) + "\"}}");
+                    }
+                });
+                return;
+            }
+
+            if (msgType == "cloud-auth-2fa")
+            {
+                string password = ArchiveHelper.JsonGetString(json, "password") ?? string.Empty;
+                Task.Run(delegate
+                {
+                    try
+                    {
+                        string req = "{\"cmd\":\"auth_2fa\",\"password\":\"" + ArchiveHelper.JsonEscape(password) + "\"}";
+                        string res = GetTgWorker().CallAsync(req, 60000).Result;
+                        PostJsonSafe("{\"type\":\"cloud-auth-result\",\"step\":\"2fa\",\"payload\":" + res + "}");
+                    }
+                    catch (Exception ex)
+                    {
+                        PostJsonSafe("{\"type\":\"cloud-auth-result\",\"step\":\"2fa\",\"payload\":{\"ok\":false,\"error\":\"" +
+                            ArchiveHelper.JsonEscape(UnwrapMsg(ex)) + "\"}}");
+                    }
+                });
+                return;
+            }
+
+            if (msgType == "cloud-auth-logout")
+            {
+                Task.Run(delegate
+                {
+                    try
+                    {
+                        string res = GetTgWorker().CallAsync("{\"cmd\":\"logout\"}", 30000).Result;
+                        PostJsonSafe("{\"type\":\"cloud-auth-result\",\"step\":\"logout\",\"payload\":" + res + "}");
+                    }
+                    catch (Exception ex)
+                    {
+                        PostJsonSafe("{\"type\":\"cloud-auth-result\",\"step\":\"logout\",\"payload\":{\"ok\":false,\"error\":\"" +
+                            ArchiveHelper.JsonEscape(UnwrapMsg(ex)) + "\"}}");
+                    }
+                });
+                return;
+            }
+
+            if (msgType == "cloud-sync")
+            {
+                CloudConfig cfg = CloudConfigStore.Load();
+                Task.Run(delegate
+                {
+                    try
+                    {
+                        string req = "{\"cmd\":\"sync_catalog\"" +
+                            ",\"api_id\":" + cfg.ApiId.ToString(CultureInfo.InvariantCulture) +
+                            ",\"api_hash\":\"" + ArchiveHelper.JsonEscape(cfg.ApiHash) + "\"" +
+                            ",\"chat_id\":" + cfg.ChatId.ToString(CultureInfo.InvariantCulture) +
+                            ",\"topic_id\":" + cfg.TopicId.ToString(CultureInfo.InvariantCulture) +
+                            ",\"covers_last_msg_id\":" + cfg.CoversLastMsgId.ToString(CultureInfo.InvariantCulture) +
+                            ",\"catalog_dest\":\"" + ArchiveHelper.JsonEscape(CloudPaths.CatalogPath) + "\"" +
+                            ",\"covers_dir\":\"" + ArchiveHelper.JsonEscape(CloudPaths.CoversDir) + "\"}";
+                        string res = GetTgWorker().CallAsync(req, 600000).Result;
+                        long covMsgId = ArchiveHelper.JsonGetLong(res, "covers_msg_id");
+                        if (covMsgId > 0 && covMsgId != cfg.CoversLastMsgId)
+                        {
+                            cfg.CoversLastMsgId = covMsgId;
+                            CloudConfigStore.Save(cfg);
+                        }
+                        PostJsonSafe(CloudConfigStore.BuildPublicConfigJson(cfg));
+                        PostJsonSafe("{\"type\":\"cloud-sync-done\",\"payload\":" + res + "}");
+                    }
+                    catch (Exception ex)
+                    {
+                        PostJsonSafe("{\"type\":\"cloud-sync-done\",\"payload\":{\"ok\":false,\"error\":\"" +
+                            ArchiveHelper.JsonEscape(UnwrapMsg(ex)) + "\"}}");
+                    }
+                });
+                return;
+            }
+
+            if (msgType == "cloud-import-local")
+            {
+                string mode = ArchiveHelper.JsonGetString(json, "mode") ?? "catalog";
+                HandleLocalCloudImport(mode);
+                return;
+            }
+
+            if (msgType == "cloud-open-item" || msgType == "cloud-prefetch-item")
+            {
+                bool prefetch = msgType == "cloud-prefetch-item";
+                string itemId = ArchiveHelper.JsonGetString(json, "itemId") ?? string.Empty;
+                string name = ArchiveHelper.JsonGetString(json, "name") ?? (itemId + ".cbz");
+                string ext = ArchiveHelper.JsonGetString(json, "ext") ?? "cbz";
+                long chatId = ArchiveHelper.JsonGetLong(json, "chatId");
+                long messageId = ArchiveHelper.JsonGetLong(json, "messageId");
+                bool pinAfter = ArchiveHelper.JsonGetBool(json, "pin");
+                CloudConfig cfg = CloudConfigStore.Load();
+                if (chatId == 0) chatId = cfg.ChatId;
+
+                if (!CloudPaths.IsSafeId(itemId))
+                {
+                    if (!prefetch) PostJsonSafe(ArchiveHelper.BuildErrorJson("host-error", null, "Geçersiz katalog öğesi."));
+                    return;
+                }
+
+                string cached = CloudCacheStore.GetCachedPath(itemId);
+                if (!string.IsNullOrEmpty(cached))
+                {
+                    if (pinAfter) CloudCacheStore.SetPinned(itemId, true, cfg.CacheLimitMb);
+                    PostJsonSafe(CloudCacheStore.BuildStatusJson(cfg.CacheLimitMb));
+                    if (!prefetch) OpenCloudFile(cached, itemId, name, ext);
+                    return;
+                }
+
+                string targetPath = CloudCacheStore.GetTargetPath(itemId, ext);
+                Task.Run(delegate
+                {
+                    try
+                    {
+                        string req = "{\"cmd\":\"download\"" +
+                            ",\"api_id\":" + cfg.ApiId.ToString(CultureInfo.InvariantCulture) +
+                            ",\"api_hash\":\"" + ArchiveHelper.JsonEscape(cfg.ApiHash) + "\"" +
+                            ",\"item_id\":\"" + ArchiveHelper.JsonEscape(itemId) + "\"" +
+                            ",\"chat_id\":" + chatId.ToString(CultureInfo.InvariantCulture) +
+                            ",\"message_id\":" + messageId.ToString(CultureInfo.InvariantCulture) +
+                            ",\"dest_path\":\"" + ArchiveHelper.JsonEscape(targetPath) + "\"" +
+                            ",\"prefetch\":" + (prefetch ? "true" : "false") + "}";
+                        string res = GetTgWorker().CallAsync(req, 1800000).Result;
+                        bool ok = ArchiveHelper.JsonGetBool(res, "ok");
+                        if (!ok)
+                        {
+                            if (!prefetch)
+                            {
+                                string err = ArchiveHelper.JsonGetString(res, "error") ?? "İndirme başarısız.";
+                                PostJsonSafe("{\"type\":\"cloud-download-done\",\"itemId\":\"" + ArchiveHelper.JsonEscape(itemId) +
+                                    "\",\"ok\":false,\"error\":\"" + ArchiveHelper.JsonEscape(err) + "\"}");
+                            }
+                            return;
+                        }
+                        CloudCacheStore.RegisterCached(itemId, targetPath, pinAfter ? (bool?)true : null, cfg.CacheLimitMb);
+                        PostJsonSafe(CloudCacheStore.BuildStatusJson(cfg.CacheLimitMb));
+                        PostJsonSafe("{\"type\":\"cloud-download-done\",\"itemId\":\"" + ArchiveHelper.JsonEscape(itemId) +
+                            "\",\"ok\":true,\"prefetch\":" + (prefetch ? "true" : "false") + "}");
+                        if (!prefetch && !pinAfter)
+                        {
+                            OpenCloudFile(targetPath, itemId, name, ext);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        if (!prefetch)
+                        {
+                            PostJsonSafe("{\"type\":\"cloud-download-done\",\"itemId\":\"" + ArchiveHelper.JsonEscape(itemId) +
+                                "\",\"ok\":false,\"error\":\"" + ArchiveHelper.JsonEscape(UnwrapMsg(ex)) + "\"}");
+                        }
+                    }
+                });
+                return;
+            }
+
+            if (msgType == "cloud-cancel-download")
+            {
+                string itemId = ArchiveHelper.JsonGetString(json, "itemId") ?? string.Empty;
+                Task.Run(delegate
+                {
+                    try
+                    {
+                        GetTgWorker().CallAsync("{\"cmd\":\"cancel\",\"item_id\":\"" + ArchiveHelper.JsonEscape(itemId) + "\"}", 10000).Wait();
+                    }
+                    catch { }
+                });
+                return;
+            }
+
+            if (msgType == "cloud-pin-item")
+            {
+                string itemId = ArchiveHelper.JsonGetString(json, "itemId") ?? string.Empty;
+                bool pinned = ArchiveHelper.JsonGetBool(json, "pinned");
+                CloudConfig cfg = CloudConfigStore.Load();
+                CloudCacheStore.SetPinned(itemId, pinned, cfg.CacheLimitMb);
+                PostJsonSafe(CloudCacheStore.BuildStatusJson(cfg.CacheLimitMb));
+                return;
+            }
+
+            if (msgType == "cloud-clear-cache")
+            {
+                CloudConfig cfg = CloudConfigStore.Load();
+                CloudCacheStore.EvictAllUnpinned();
+                PostJsonSafe(CloudCacheStore.BuildStatusJson(cfg.CacheLimitMb));
+                return;
+            }
+
+            if (msgType == "cloud-fetch-thumb")
+            {
+                string itemId = ArchiveHelper.JsonGetString(json, "itemId") ?? string.Empty;
+                long chatId = ArchiveHelper.JsonGetLong(json, "chatId");
+                long messageId = ArchiveHelper.JsonGetLong(json, "messageId");
+                if (!CloudPaths.IsSafeId(itemId) || messageId <= 0) return;
+                if (CloudPaths.FindCoverFile(itemId) != null) return;
+                CloudConfig cfg = CloudConfigStore.Load();
+                if (chatId == 0) chatId = cfg.ChatId;
+                string dest = Path.Combine(CloudPaths.CoversDir, itemId + ".jpg");
+                Task.Run(delegate
+                {
+                    try
+                    {
+                        string req = "{\"cmd\":\"fetch_thumb\"" +
+                            ",\"api_id\":" + cfg.ApiId.ToString(CultureInfo.InvariantCulture) +
+                            ",\"api_hash\":\"" + ArchiveHelper.JsonEscape(cfg.ApiHash) + "\"" +
+                            ",\"item_id\":\"" + ArchiveHelper.JsonEscape(itemId) + "\"" +
+                            ",\"chat_id\":" + chatId.ToString(CultureInfo.InvariantCulture) +
+                            ",\"message_id\":" + messageId.ToString(CultureInfo.InvariantCulture) +
+                            ",\"dest_path\":\"" + ArchiveHelper.JsonEscape(dest) + "\"}";
+                        string res = GetTgWorker().CallAsync(req, 25000).Result;
+                        if (ArchiveHelper.JsonGetBool(res, "ok"))
+                        {
+                            PostJsonSafe("{\"type\":\"cloud-thumb-ready\",\"itemId\":\"" + ArchiveHelper.JsonEscape(itemId) + "\"}");
+                        }
+                    }
+                    catch { }
+                });
             }
         }
 
+        private static string ExtractDiskPath(IReadOnlyList<object> additional)
+        {
+            if (additional == null) return null;
+            try
+            {
+                for (int i = 0; i < additional.Count; i++)
+                {
+                    CoreWebView2File hostFile = additional[i] as CoreWebView2File;
+                    if (hostFile != null && !string.IsNullOrEmpty(hostFile.Path) && File.Exists(hostFile.Path))
+                    {
+                        return hostFile.Path;
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static string UnwrapMsg(Exception ex)
+        {
+            AggregateException agg = ex as AggregateException;
+            if (agg != null && agg.InnerExceptions.Count > 0) return agg.InnerExceptions[0].Message;
+            return ex == null ? "Bilinmeyen hata." : ex.Message;
+        }
+
+        private JsonRpcWorker GetTgWorker()
+        {
+            lock (_workerLock)
+            {
+                if (_tgWorker == null)
+                {
+                    _tgWorker = new JsonRpcWorker("tg_bridge.py", CloudPaths.BaseDir, delegate(string evJson)
+                    {
+                        PostJsonSafe("{\"type\":\"cloud-event\",\"payload\":" + evJson + "}");
+                    });
+                }
+                return _tgWorker;
+            }
+        }
+
+        private JsonRpcWorker GetPdfWorker()
+        {
+            lock (_workerLock)
+            {
+                if (_pdfWorker == null)
+                {
+                    _pdfWorker = new JsonRpcWorker("pdf_worker.py", null, null);
+                }
+                return _pdfWorker;
+            }
+        }
+
+        private void QueryTelegramStatusAsync(CloudConfig cfg)
+        {
+            try
+            {
+                string req = "{\"cmd\":\"status\",\"api_id\":" + cfg.ApiId.ToString(CultureInfo.InvariantCulture) +
+                    ",\"api_hash\":\"" + ArchiveHelper.JsonEscape(cfg.ApiHash) + "\"}";
+                string res = GetTgWorker().CallAsync(req, 20000).Result;
+                PostJsonSafe("{\"type\":\"cloud-tg-status\",\"payload\":" + res + "}");
+            }
+            catch (Exception ex)
+            {
+                PostJsonSafe("{\"type\":\"cloud-tg-status\",\"payload\":{\"ok\":false,\"logged_in\":false,\"error\":\"" +
+                    ArchiveHelper.JsonEscape(UnwrapMsg(ex)) + "\"}}");
+            }
+        }
+
+        private void HandleLocalCloudImport(string mode)
+        {
+            if (mode == "catalog")
+            {
+                using (OpenFileDialog dlg = new OpenFileDialog())
+                {
+                    dlg.Title = "catalog.json seç";
+                    dlg.Filter = "Katalog (*.json)|*.json|Tüm dosyalar (*.*)|*.*";
+                    if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                    try
+                    {
+                        Directory.CreateDirectory(CloudPaths.BaseDir);
+                        File.Copy(dlg.FileName, CloudPaths.CatalogPath, true);
+                        CloudConfig cfg = CloudConfigStore.Load();
+                        PostJsonSafe(CloudConfigStore.BuildPublicConfigJson(cfg));
+                        PostJsonSafe("{\"type\":\"cloud-sync-done\",\"payload\":{\"ok\":true,\"localImport\":true,\"message\":\"catalog.json içe aktarıldı.\"}}");
+                    }
+                    catch (Exception ex)
+                    {
+                        PostJsonSafe(ArchiveHelper.BuildErrorJson("host-error", null, ex.Message));
+                    }
+                }
+                return;
+            }
+
+            if (mode == "covers-zip")
+            {
+                using (OpenFileDialog dlg = new OpenFileDialog())
+                {
+                    dlg.Title = "covers.zip seç";
+                    dlg.Filter = "ZIP Arşivi (*.zip)|*.zip";
+                    if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                    string zipFile = dlg.FileName;
+                    Task.Run(delegate
+                    {
+                        try
+                        {
+                            Directory.CreateDirectory(CloudPaths.CoversDir);
+                            int count = 0;
+                            using (ZipArchive za = ZipFile.OpenRead(zipFile))
+                            {
+                                for (int i = 0; i < za.Entries.Count; i++)
+                                {
+                                    ZipArchiveEntry entry = za.Entries[i];
+                                    string name = Path.GetFileName(entry.FullName.Replace('\\', '/'));
+                                    if (string.IsNullOrEmpty(name)) continue;
+                                    string ext = (Path.GetExtension(name) ?? string.Empty).ToLowerInvariant();
+                                    if (ext != ".webp" && ext != ".jpg" && ext != ".jpeg" && ext != ".png") continue;
+                                    entry.ExtractToFile(Path.Combine(CloudPaths.CoversDir, name), true);
+                                    count++;
+                                }
+                            }
+                            PostJsonSafe("{\"type\":\"cloud-sync-done\",\"payload\":{\"ok\":true,\"localImport\":true,\"covers_synced\":true,\"covers_count\":" +
+                                count.ToString(CultureInfo.InvariantCulture) + "}}");
+                        }
+                        catch (Exception ex)
+                        {
+                            PostJsonSafe(ArchiveHelper.BuildErrorJson("host-error", null, ex.Message));
+                        }
+                    });
+                }
+                return;
+            }
+
+            if (mode == "covers-dir")
+            {
+                using (FolderBrowserDialog dlg = new FolderBrowserDialog())
+                {
+                    dlg.Description = "Kapak görsellerinin bulunduğu covers klasörünü seçin";
+                    if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                    string srcDir = dlg.SelectedPath;
+                    Task.Run(delegate
+                    {
+                        try
+                        {
+                            Directory.CreateDirectory(CloudPaths.CoversDir);
+                            string[] files = Directory.GetFiles(srcDir);
+                            int count = 0;
+                            for (int i = 0; i < files.Length; i++)
+                            {
+                                string ext = (Path.GetExtension(files[i]) ?? string.Empty).ToLowerInvariant();
+                                if (ext != ".webp" && ext != ".jpg" && ext != ".jpeg" && ext != ".png") continue;
+                                File.Copy(files[i], Path.Combine(CloudPaths.CoversDir, Path.GetFileName(files[i])), true);
+                                count++;
+                            }
+                            PostJsonSafe("{\"type\":\"cloud-sync-done\",\"payload\":{\"ok\":true,\"localImport\":true,\"covers_synced\":true,\"covers_count\":" +
+                                count.ToString(CultureInfo.InvariantCulture) + "}}");
+                        }
+                        catch (Exception ex)
+                        {
+                            PostJsonSafe(ArchiveHelper.BuildErrorJson("host-error", null, ex.Message));
+                        }
+                    });
+                }
+            }
+        }
+
+        private void OpenCloudFile(string filePath, string cloudId, string displayName, string ext)
+        {
+            OpenArchiveFromPath(filePath, cloudId, displayName);
+        }
+
+        private void OpenPdfFromPath(string fullPath, string displayName, string requestId, string cloudId)
+        {
+            Task.Run(delegate
+            {
+                try
+                {
+                    string sessionId = Guid.NewGuid().ToString("N");
+                    string rootDir = Path.Combine(Path.GetTempPath(), "Kare", "sessions", sessionId);
+                    string pagesDir = Path.Combine(rootDir, "pages");
+                    Directory.CreateDirectory(pagesDir);
+
+                    string req = "{\"cmd\":\"open\",\"path\":\"" + ArchiveHelper.JsonEscape(fullPath) +
+                        "\",\"out_dir\":\"" + ArchiveHelper.JsonEscape(pagesDir) + "\"}";
+                    string res = GetPdfWorker().CallAsync(req, 60000).Result;
+                    if (!ArchiveHelper.JsonGetBool(res, "ok"))
+                    {
+                        string err = ArchiveHelper.JsonGetString(res, "error") ?? "PDF açılamadı.";
+                        try { if (Directory.Exists(rootDir)) Directory.Delete(rootDir, true); } catch { }
+                        PostJsonSafe(ArchiveHelper.BuildErrorJson(string.IsNullOrEmpty(requestId) ? "host-error" : "archive-error", requestId, err));
+                        return;
+                    }
+
+                    int pageCount = (int)ArchiveHelper.JsonGetLong(res, "page_count");
+                    if (pageCount <= 0)
+                    {
+                        try { if (Directory.Exists(rootDir)) Directory.Delete(rootDir, true); } catch { }
+                        PostJsonSafe(ArchiveHelper.BuildErrorJson(string.IsNullOrEmpty(requestId) ? "host-error" : "archive-error", requestId, "PDF içinde sayfa bulunamadı."));
+                        return;
+                    }
+
+                    FileInfo info = new FileInfo(fullPath);
+                    long lm = ArchiveHelper.ToUnixTimeMs(info.LastWriteTimeUtc);
+                    string finalName = !string.IsNullOrEmpty(displayName) ? displayName : info.Name;
+
+                    ArchiveSession session = new ArchiveSession();
+                    session.Id = sessionId;
+                    session.RootDir = rootDir;
+                    session.SourcePath = fullPath;
+                    session.Name = finalName;
+                    session.Size = info.Length;
+                    session.LastModified = lm;
+                    session.Kind = "pdf";
+                    session.Pages = new List<ArchivePage>(pageCount);
+                    for (int i = 0; i < pageCount; i++)
+                    {
+                        ArchivePage p = new ArchivePage();
+                        p.Index = i;
+                        p.RelativePath = string.Format(CultureInfo.InvariantCulture, "Sayfa {0:D4}", i + 1);
+                        p.Mime = "image/webp";
+                        session.Pages.Add(p);
+                    }
+
+                    lock (_sessionLock)
+                    {
+                        _pdfSessionId = sessionId;
+                        _pdfRootDir = rootDir;
+                    }
+                    SetCurrentSession(session);
+
+                    string libId = null;
+                    NeighborPair neighbors = null;
+                    if (string.IsNullOrEmpty(cloudId))
+                    {
+                        LibraryEntry entry = LibraryStore.UpsertOpened(fullPath, finalName, "pdf", info.Length, lm);
+                        libId = entry == null ? null : entry.Id;
+                        neighbors = ArchiveHelper.GetNeighbors(fullPath);
+                        PostJsonSafe(LibraryStore.BuildLibraryJson());
+                    }
+
+                    string msgType = string.IsNullOrEmpty(requestId) ? "open-host-book" : "archive-opened";
+                    string jsonOut = ArchiveHelper.BuildSessionJson(msgType, requestId, session, libId, neighbors);
+                    if (!string.IsNullOrEmpty(cloudId))
+                    {
+                        jsonOut = jsonOut.Substring(0, jsonOut.Length - 1) + ",\"cloudId\":\"" + ArchiveHelper.JsonEscape(cloudId) + "\"}";
+                    }
+                    PostJsonSafe(jsonOut);
+                }
+                catch (Exception ex)
+                {
+                    PostJsonSafe(ArchiveHelper.BuildErrorJson(string.IsNullOrEmpty(requestId) ? "host-error" : "archive-error", requestId, UnwrapMsg(ex)));
+                }
+            });
+        }
+
         private void OpenArchiveFromPath(string filePath)
+        {
+            OpenArchiveFromPath(filePath, null, null);
+        }
+
+        private void OpenArchiveFromPath(string filePath, string cloudId, string displayName)
         {
             string fullPath;
             try { fullPath = Path.GetFullPath(filePath); }
             catch { fullPath = filePath; }
 
-            string ext = (Path.GetExtension(fullPath) ?? string.Empty).ToLowerInvariant();
-            bool isZip = ArchiveHelper.IsZipMagic(fullPath) || (!ArchiveHelper.IsRarMagic(fullPath) && (ext == ".cbz" || ext == ".zip"));
-            if (isZip)
+            string format = ArchiveHelper.DetectFormat(fullPath);
+            if (format == "pdf")
+            {
+                OpenPdfFromPath(fullPath, displayName, null, cloudId);
+                return;
+            }
+
+            bool isEpub = format == "epub";
+            if (format == "zip" || isEpub)
             {
                 FileInfo info = new FileInfo(fullPath);
                 long lm = ArchiveHelper.ToUnixTimeMs(info.LastWriteTimeUtc);
@@ -2151,34 +3446,53 @@ namespace Kare
                     _activeZipToken = token;
                     _activeZipPath = fullPath;
                 }
-                LibraryEntry entry = LibraryStore.UpsertOpened(fullPath, info.Name, "zip", info.Length, lm);
-                NeighborPair neighbors = ArchiveHelper.GetNeighbors(fullPath);
-                StringBuilder sb = new StringBuilder(320);
+                string finalName = !string.IsNullOrEmpty(displayName) ? displayName : info.Name;
+                LibraryEntry entry = null;
+                NeighborPair neighbors = null;
+                if (string.IsNullOrEmpty(cloudId))
+                {
+                    entry = LibraryStore.UpsertOpened(fullPath, finalName, isEpub ? "epub" : "zip", info.Length, lm);
+                    neighbors = ArchiveHelper.GetNeighbors(fullPath);
+                }
+                StringBuilder sb = new StringBuilder(360);
                 sb.Append("{\"type\":\"open-initial-zip\",\"token\":\"").Append(ArchiveHelper.JsonEscape(token)).Append('"');
-                sb.Append(",\"name\":\"").Append(ArchiveHelper.JsonEscape(info.Name)).Append('"');
+                sb.Append(",\"name\":\"").Append(ArchiveHelper.JsonEscape(finalName)).Append('"');
                 sb.Append(",\"filePath\":\"").Append(ArchiveHelper.JsonEscape(fullPath)).Append('"');
+                if (isEpub) sb.Append(",\"isEpub\":true");
+                if (!string.IsNullOrEmpty(cloudId)) sb.Append(",\"cloudId\":\"").Append(ArchiveHelper.JsonEscape(cloudId)).Append('"');
                 if (entry != null) sb.Append(",\"libId\":\"").Append(ArchiveHelper.JsonEscape(entry.Id)).Append('"');
                 sb.Append(",\"size\":").Append(info.Length.ToString(CultureInfo.InvariantCulture));
                 sb.Append(",\"lastModified\":").Append(lm.ToString(CultureInfo.InvariantCulture));
                 ArchiveHelper.AppendNeighborsJson(sb, neighbors);
                 sb.Append('}');
                 PostJsonSafe(sb.ToString());
-                PostJsonSafe(LibraryStore.BuildLibraryJson());
+                if (string.IsNullOrEmpty(cloudId)) PostJsonSafe(LibraryStore.BuildLibraryJson());
                 return;
             }
 
-            if (ArchiveHelper.IsRarMagic(fullPath) || ext == ".cbr" || ext == ".rar")
+            if (format == "rar")
             {
                 Task.Run(delegate
                 {
                     try
                     {
-                        ArchiveSession session = ArchiveHelper.ExtractToSession(fullPath, Path.GetFileName(fullPath), 0, 0, null);
+                        string finalName = !string.IsNullOrEmpty(displayName) ? displayName : Path.GetFileName(fullPath);
+                        ArchiveSession session = ArchiveHelper.ExtractToSession(fullPath, finalName, 0, 0, null);
                         SetCurrentSession(session);
-                        LibraryEntry entry = LibraryStore.UpsertOpened(fullPath, session.Name, "rar", session.Size, session.LastModified);
-                        NeighborPair neighbors = ArchiveHelper.GetNeighbors(fullPath);
-                        PostJsonSafe(ArchiveHelper.BuildSessionJson("open-host-book", null, session, entry == null ? null : entry.Id, neighbors));
-                        PostJsonSafe(LibraryStore.BuildLibraryJson());
+                        LibraryEntry entry = null;
+                        NeighborPair neighbors = null;
+                        if (string.IsNullOrEmpty(cloudId))
+                        {
+                            entry = LibraryStore.UpsertOpened(fullPath, session.Name, "rar", session.Size, session.LastModified);
+                            neighbors = ArchiveHelper.GetNeighbors(fullPath);
+                        }
+                        string jsonOut = ArchiveHelper.BuildSessionJson("open-host-book", null, session, entry == null ? null : entry.Id, neighbors);
+                        if (!string.IsNullOrEmpty(cloudId))
+                        {
+                            jsonOut = jsonOut.Substring(0, jsonOut.Length - 1) + ",\"cloudId\":\"" + ArchiveHelper.JsonEscape(cloudId) + "\"}";
+                        }
+                        PostJsonSafe(jsonOut);
+                        if (string.IsNullOrEmpty(cloudId)) PostJsonSafe(LibraryStore.BuildLibraryJson());
                     }
                     catch (Exception ex)
                     {
@@ -2268,6 +3582,122 @@ namespace Kare
                         "Access-Control-Allow-Origin: " + AppOrigin + "\r\n" +
                         "Content-Type: " + page.Mime + "\r\n" +
                         "Cache-Control: no-store");
+                }
+                catch
+                {
+                    e.Response = CreateTextResponse(core, 500, "Internal Server Error", "text/plain", "read error");
+                }
+                return;
+            }
+
+            if (path.StartsWith("/__pdf/page/", StringComparison.OrdinalIgnoreCase))
+            {
+                string rest = path.Substring("/__pdf/page/".Length);
+                int slash = rest.IndexOf('/');
+                int pageIndex;
+                if (slash <= 0 || slash >= rest.Length - 1 ||
+                    !int.TryParse(rest.Substring(slash + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out pageIndex) || pageIndex < 0)
+                {
+                    e.Response = CreateTextResponse(core, 400, "Bad Request", "text/plain", "invalid pdf page");
+                    return;
+                }
+                string sid = Uri.UnescapeDataString(rest.Substring(0, slash));
+                bool valid;
+                lock (_sessionLock) { valid = string.Equals(_pdfSessionId, sid, StringComparison.Ordinal); }
+                if (!valid)
+                {
+                    e.Response = CreateTextResponse(core, 404, "Not Found", "text/plain", "pdf session closed");
+                    return;
+                }
+
+                CoreWebView2Deferral deferral = e.GetDeferral();
+                Task.Run(delegate
+                {
+                    byte[] imgBytes = null;
+                    string mime = "image/webp";
+                    try
+                    {
+                        string req = "{\"cmd\":\"render\",\"index\":" + pageIndex.ToString(CultureInfo.InvariantCulture) + ",\"width\":1650}";
+                        string res = GetPdfWorker().CallAsync(req, 30000).Result;
+                        if (ArchiveHelper.JsonGetBool(res, "ok"))
+                        {
+                            string imgPath = ArchiveHelper.JsonGetString(res, "path");
+                            mime = ArchiveHelper.JsonGetString(res, "mime") ?? "image/webp";
+                            if (!string.IsNullOrEmpty(imgPath) && File.Exists(imgPath))
+                            {
+                                imgBytes = File.ReadAllBytes(imgPath);
+                            }
+                        }
+                    }
+                    catch { }
+
+                    Action complete = delegate
+                    {
+                        try
+                        {
+                            if (!IsDisposed && !Disposing && _webView != null && _webView.CoreWebView2 != null)
+                            {
+                                if (imgBytes != null)
+                                {
+                                    MemoryStream ms = new MemoryStream(imgBytes, false);
+                                    e.Response = _webView.CoreWebView2.Environment.CreateWebResourceResponse(
+                                        ms, 200, "OK",
+                                        "Access-Control-Allow-Origin: " + AppOrigin + "\r\nContent-Type: " + mime + "\r\nCache-Control: no-store");
+                                }
+                                else
+                                {
+                                    e.Response = CreateTextResponse(_webView.CoreWebView2, 500, "Internal Server Error", "text/plain", "render failed");
+                                }
+                            }
+                        }
+                        finally { try { deferral.Complete(); } catch { } }
+                    };
+                    if (InvokeRequired) { try { BeginInvoke(complete); } catch { try { deferral.Complete(); } catch { } } }
+                    else complete();
+                });
+                return;
+            }
+
+            if (string.Equals(path, "/__cloud/catalog", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!File.Exists(CloudPaths.CatalogPath))
+                {
+                    e.Response = CreateTextResponse(core, 404, "Not Found", "application/json; charset=utf-8", "{\"error\":\"catalog not found\"}");
+                    return;
+                }
+                try
+                {
+                    byte[] bytes = File.ReadAllBytes(CloudPaths.CatalogPath);
+                    MemoryStream ms = new MemoryStream(bytes, false);
+                    e.Response = core.Environment.CreateWebResourceResponse(
+                        ms, 200, "OK",
+                        "Access-Control-Allow-Origin: " + AppOrigin + "\r\nContent-Type: application/json; charset=utf-8\r\nCache-Control: no-store");
+                }
+                catch
+                {
+                    e.Response = CreateTextResponse(core, 500, "Internal Server Error", "text/plain", "read error");
+                }
+                return;
+            }
+
+            if (path.StartsWith("/__cloud/cover/", StringComparison.OrdinalIgnoreCase))
+            {
+                string id = Uri.UnescapeDataString(path.Substring("/__cloud/cover/".Length));
+                int dot = id.LastIndexOf('.');
+                if (dot > 0) id = id.Substring(0, dot);
+                string coverPath = CloudPaths.FindCoverFile(id);
+                if (coverPath == null || !File.Exists(coverPath))
+                {
+                    e.Response = CreateTextResponse(core, 404, "Not Found", "text/plain", "cover not found");
+                    return;
+                }
+                try
+                {
+                    byte[] bytes = File.ReadAllBytes(coverPath);
+                    MemoryStream ms = new MemoryStream(bytes, false);
+                    e.Response = core.Environment.CreateWebResourceResponse(
+                        ms, 200, "OK",
+                        "Access-Control-Allow-Origin: " + AppOrigin + "\r\nContent-Type: " + CloudPaths.GetMime(coverPath) + "\r\nCache-Control: max-age=86400");
                 }
                 catch
                 {
@@ -2502,6 +3932,11 @@ namespace Kare
             if (_webView != null)
             {
                 _webView.AllowExternalDrop = false;
+            }
+            lock (_workerLock)
+            {
+                if (_tgWorker != null) { try { _tgWorker.Dispose(); } catch { } _tgWorker = null; }
+                if (_pdfWorker != null) { try { _pdfWorker.Dispose(); } catch { } _pdfWorker = null; }
             }
             CleanupCurrentSession();
         }

@@ -11,6 +11,8 @@ src/lib/
 android/
 
 # Geçici ve yerel kullanıcı dosyaları
+__pycache__/
+*.pyc
 *.log
 *.tmp
 temp/

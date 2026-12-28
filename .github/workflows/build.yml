@@ -29,6 +29,9 @@ jobs:
           Copy-Item .\Microsoft.Web.WebView2.WinForms.dll $stage -Force
           Copy-Item .\WebView2Loader.dll $stage -Force
           Copy-Item .\app $stage -Recurse -Force
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage 'src') | Out-Null
+          Copy-Item .\src\tg_bridge.py (Join-Path $stage 'src') -Force
+          Copy-Item .\src\pdf_worker.py (Join-Path $stage 'src') -Force
           Copy-Item .\README.md $stage -Force
           Copy-Item .\LICENSE $stage -Force
           Compress-Archive -Path "$stage\*" -DestinationPath .\Kare-windows-x64.zip -Force

@@ -6,6 +6,8 @@
   const IMAGE_RE = /\.(jpe?g|jpe|jfif|png|gif|webp|avif|bmp|jxl)$/i;
   const ZIP_RE = /\.(cbz|zip)$/i;
   const RAR_RE = /\.(cbr|rar)$/i;
+  const PDF_RE = /\.pdf$/i;
+  const EPUB_RE = /\.epub$/i;
   const UNSUPPORTED_ARCHIVE_RE = /\.(cb7|7z)$/i;
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
@@ -170,33 +172,55 @@
 
   function makeZipBook(file, archive, entries, meta) {
     const extra = meta || {};
-    const id = ['zip', file.name, file.size, file.lastModified || 0].join(':');
+    const kind = extra.isEpub || EPUB_RE.test(file.name) ? 'epub' : 'zip';
+    const id = extra.cloudId
+      ? ('cloud:' + extra.cloudId)
+      : [kind, file.name, file.size, file.lastModified || 0].join(':');
     return {
       id: id,
+      cloudId: extra.cloudId || null,
       libId: extra.libId || null,
       filePath: extra.filePath || null,
       prevFile: extra.prevFile || null,
       nextFile: extra.nextFile || null,
       name: file.name.replace(/\.[^.]+$/, '') || file.name,
       pageCount: entries.length,
-      kind: 'zip',
+      kind: kind,
       getBlob: function (index) { return archive.read(entries[index]); }
     };
   }
 
+  function isLikelyImageEpub(archive, imgEntries) {
+    if (!imgEntries || !imgEntries.length) return false;
+    if (imgEntries.length >= 4) return true;
+    const textDocs = (archive.entries || []).filter(function (e) {
+      return /\.(x?html?|htm)$/i.test(e.name) && e.usize > 2500;
+    });
+    if (imgEntries.length <= 2 && textDocs.length >= 2) return false;
+    return imgEntries.length >= 1;
+  }
+
   async function detectArchiveKind(file) {
     try {
-      const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+      const head = new Uint8Array(await file.slice(0, 64).arrayBuffer());
       if (head.length >= 4 && head[0] === 0x50 && head[1] === 0x4b &&
           (head[2] === 0x03 || head[2] === 0x05 || head[2] === 0x07)) {
-        return 'zip';
+        return EPUB_RE.test(file.name) ? 'epub' : 'zip';
       }
       if (head.length >= 6 &&
           head[0] === 0x52 && head[1] === 0x61 && head[2] === 0x72 &&
           head[3] === 0x21 && head[4] === 0x1a && head[5] === 0x07) {
         return 'rar';
       }
+      for (let i = 0; i <= head.length - 5; i++) {
+        if (head[i] === 0x25 && head[i + 1] === 0x50 && head[i + 2] === 0x44 &&
+            head[i + 3] === 0x46 && head[i + 4] === 0x2d) {
+          return 'pdf';
+        }
+      }
     } catch (_) { /* uzantıya dön */ }
+    if (PDF_RE.test(file.name)) return 'pdf';
+    if (EPUB_RE.test(file.name)) return 'epub';
     if (RAR_RE.test(file.name)) return 'rar';
     if (ZIP_RE.test(file.name)) return 'zip';
     return null;
@@ -208,10 +232,14 @@
     });
     const rawName = meta.name || 'Arşiv';
     const kind = meta.kind || 'rar';
-    const id = [kind, rawName, meta.size || 0, meta.lastModified || 0].join(':');
+    const id = meta.cloudId
+      ? ('cloud:' + meta.cloudId)
+      : [kind, rawName, meta.size || 0, meta.lastModified || 0].join(':');
     const sessionId = encodeURIComponent(meta.sessionId);
+    const baseRoute = kind === 'pdf' ? '/__pdf/page/' : '/__cbr/page/';
     return {
       id: id,
+      cloudId: meta.cloudId || null,
       libId: meta.libId || null,
       filePath: meta.filePath || null,
       prevFile: meta.prevFile || null,
@@ -222,7 +250,7 @@
       getBlob: function (index) {
         const entry = pages[index];
         if (!entry) return Promise.reject(new Error('Sayfa bulunamadı.'));
-        return fetch(ARCHIVE_ORIGIN + '/__cbr/page/' + sessionId + '/' + entry.index).then(function (res) {
+        return fetch(ARCHIVE_ORIGIN + baseRoute + sessionId + '/' + entry.index).then(function (res) {
           if (!res.ok) throw new Error('Sayfa okunamadı.');
           return res.blob();
         });
@@ -252,13 +280,18 @@
     IMAGE_RE: IMAGE_RE,
     ZIP_RE: ZIP_RE,
     RAR_RE: RAR_RE,
+    PDF_RE: PDF_RE,
+    EPUB_RE: EPUB_RE,
     UNSUPPORTED_ARCHIVE_RE: UNSUPPORTED_ARCHIVE_RE,
     collator: collator,
     isImageName: function (n) { return IMAGE_RE.test(n); },
     isZipName: function (n) { return ZIP_RE.test(n); },
     isRarName: function (n) { return RAR_RE.test(n); },
-    isArchiveName: function (n) { return ZIP_RE.test(n) || RAR_RE.test(n); },
+    isPdfName: function (n) { return PDF_RE.test(n); },
+    isEpubName: function (n) { return EPUB_RE.test(n); },
+    isArchiveName: function (n) { return ZIP_RE.test(n) || RAR_RE.test(n) || PDF_RE.test(n) || EPUB_RE.test(n); },
     isUnsupportedArchiveName: function (n) { return UNSUPPORTED_ARCHIVE_RE.test(n); },
+    isLikelyImageEpub: isLikelyImageEpub,
     detectArchiveKind: detectArchiveKind,
     pathOf: pathOf,
     parseZip: parseZip,

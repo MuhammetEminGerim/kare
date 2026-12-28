@@ -554,6 +554,8 @@
     if (event.defaultPrevented) return;
 
     if (event.key === 'Escape') {
+      const cloudModal = document.querySelector('#cloudModal');
+      if (cloudModal && !cloudModal.hidden) { cloudModal.hidden = true; return; }
       if (!refs.helpOverlay.hidden) { closeHelp(); return; }
       if (refs.settingsPanel.classList.contains('open')) { closeSettings(); return; }
       if (!refs.pageJumpInput.hidden) { closePageJump(false); return; }

@@ -22,7 +22,8 @@
 
 | Kategori | Özellikler |
 | :--- | :--- |
-| **Arşiv ve Görseller** | `.cbz` / `.zip` ve `.cbr` / `.rar` (RAR4/RAR5) doğrudan açılır. Dosya başlığı (magic byte) tespiti sayesinde uzantısı yanlış arşivler de doğru motorla açılır. Klasör veya çoklu görsel seçimi ve sürükle-bırak desteklenir. |
+| **Arşiv ve Görseller** | `.cbz` / `.zip`, `.cbr` / `.rar` (RAR4/RAR5), **`.pdf`** (PyMuPDF ile sayfa bazlı anlık render) ve **`.epub`** (görsel tabanlı çizgi romanlar doğrudan Kare içinde, metin tabanlı romanlar sistem okuyucusunda) açılır. |
+| **Telegram Bulut Kütüphanesi** | `kurigram + tgcrypto` MTProto köprüsü ile gizli Telegram Forum grubundaki arşivi indirmeden **Seri Kartları** ve **Klasör Ağacı** görünümünde gezme, tek tıkla `#KARE_CATALOG` / `#KARE_COVERS` senkronizasyonu, canlı `%` / `MB/sn` indirme, ayarlanabilir **LRU önbellek**, **Çevrimdışı Sabitle**, **arka planda sonraki sayı Prefetch** ve DPAPI şifreli yerel kimlik saklama. |
 | **Okuma Modları** | Tek sayfa, **çift sayfa** (kapak ayrı tutma + `P` ile eşleşme kaydırma), **sağdan sola (manga / RTL)** ve kesintisiz **dikey şerit / webtoon (`S`)** modu. |
 | **Tam Ekran ve Sade Arayüz** | Pencere başlık çubuğuyla birleşmiş ince üst bar; okuma sırasında **otomatik gizlenen** yüzer çubuklar (`H` ile sabitlenir), gizli modda en altta **`2px` amber ilerleme çizgisi** ve görev çubuğunu tamamen kapatan gerçek tam ekran (`F` / `F11`). |
 | **Ergonomi ve Araçlar** | **Büyüteç / Loupe** (`Z` veya sağ tık basılı tut, tekerlekle `1.4×–4.5×`), **otomatik beyaz/koyu kenar kırpma (`C`)**, **Ton / Gece filtresi** (parlaklık, kontrast, sıcak ton), **akıllı tekerlek** (sayfa dibine/başına gelince sonraki/önceki sayfaya geçiş), **slider önizlemesi** ve **`G` ile sayfaya atlama**. |
@@ -53,7 +54,7 @@
 
 ## 📦 Desteklenen Biçimler
 
-- **Arşivler:** `.cbz`, `.zip`, `.cbr`, `.rar` *(şifreli arşivler ve `.cb7` / `.7z` desteklenmez)*
+- **Arşivler ve Kitaplar:** `.cbz`, `.zip`, `.cbr`, `.rar`, `.pdf`, `.epub` *(şifreli arşivler ve `.cb7` / `.7z` desteklenmez; metin tabanlı `.epub` dosyaları sistem okuyucusunda açılır)*
 - **Görseller:** `.jpg`, `.jpeg`, `.jpe`, `.jfif`, `.png`, `.gif`, `.webp`, `.avif`, `.bmp`, `.jxl`
 
 > **Not:** Windows 10/11’de Microsoft Edge ile birlikte gelen **WebView2 Runtime** kullanılır; ayrıca kurulum gerekmez. CBR/RAR dosyaları için sistemde sırasıyla `UnRAR.exe` (WinRAR), `7z.exe` (7-Zip) veya Windows’un yerleşik `tar.exe` aracı kullanılır.

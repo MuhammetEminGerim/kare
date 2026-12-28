@@ -112,39 +112,116 @@
         <div class="pages" id="pages"></div>
 
         <section class="home" id="empty">
-          <div class="home-inner" id="homeShelf" hidden>
-            <div class="hero-card" id="heroCard" hidden></div>
-            <div class="shelf-head">
-              <h2>Son Okunanlar</h2>
-              <div class="shelf-actions">
-                <button class="btn compact" id="shelfOpenBtn" type="button">Dosya Aç</button>
-                <button class="btn compact" id="shelfFolderBtn" type="button">Klasör Aç</button>
-              </div>
+          <div class="home-tabs-bar" id="homeTabs">
+            <div class="home-tabs" role="tablist">
+              <button class="home-tab on" id="tabLocal" type="button" role="tab">Yerel Kütüphane</button>
+              <button class="home-tab" id="tabCloud" type="button" role="tab">Bulut Kütüphane</button>
             </div>
-            <div class="shelf-grid" id="shelfGrid"></div>
-            <p class="shelf-hint">Yeni bir CBZ, CBR, ZIP, RAR arşivini veya klasörü istediğin an pencereye sürükleyip bırakabilirsin.</p>
           </div>
 
-          <div class="empty-fresh" id="emptyFresh">
-            <div class="empty-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 6.5C10.6 5.2 8.6 4.5 6 4.5H3.5v13H6c2.6 0 4.6.7 6 2 1.4-1.3 3.4-2 6-2h2.5v-13H18c-2.6 0-4.6.7-6 2Z"/>
-                <path d="M12 6.5v13"/>
-              </svg>
+          <div class="local-pane" id="localPane">
+            <div class="home-inner" id="homeShelf" hidden>
+              <div class="hero-card" id="heroCard" hidden></div>
+              <div class="shelf-head">
+                <h2>Son Okunanlar</h2>
+                <div class="shelf-actions">
+                  <button class="btn compact" id="shelfOpenBtn" type="button">Dosya Aç</button>
+                  <button class="btn compact" id="shelfFolderBtn" type="button">Klasör Aç</button>
+                </div>
+              </div>
+              <div class="shelf-grid" id="shelfGrid"></div>
+              <p class="shelf-hint">Yeni bir CBZ, CBR, ZIP, RAR, PDF veya EPUB arşivini istediğin an pencereye sürükleyip bırakabilirsin.</p>
             </div>
-            <h1>Çizgi roman keyfi, masaüstünde.</h1>
-            <p>CBZ / CBR / ZIP / RAR arşivini, bir klasör dolusu sayfayı ya da doğrudan görselleri sürükleyip bırak. Her şey cihazında kalır, hiçbir dosya yüklenmez.</p>
-            <div class="empty-actions">
-              <button class="btn primary" id="emptyOpen" type="button">Dosya Aç</button>
-              <button class="btn" id="emptyFolder" type="button">Klasör Aç</button>
+
+            <div class="empty-fresh" id="emptyFresh">
+              <div class="empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 6.5C10.6 5.2 8.6 4.5 6 4.5H3.5v13H6c2.6 0 4.6.7 6 2 1.4-1.3 3.4-2 6-2h2.5v-13H18c-2.6 0-4.6.7-6 2Z"/>
+                  <path d="M12 6.5v13"/>
+                </svg>
+              </div>
+              <h1>Çizgi roman keyfi, masaüstünde.</h1>
+              <p>CBZ / CBR / PDF / EPUB arşivini, bir klasör dolusu sayfayı ya da doğrudan görselleri sürükleyip bırak. Her şey cihazında kalır.</p>
+              <div class="empty-actions">
+                <button class="btn primary" id="emptyOpen" type="button">Dosya Aç</button>
+                <button class="btn" id="emptyFolder" type="button">Klasör Aç</button>
+              </div>
+              <div class="chips" aria-hidden="true">
+                <span class="chip">CBZ</span><span class="chip">CBR</span><span class="chip">PDF</span>
+                <span class="chip">EPUB</span><span class="chip">ZIP</span><span class="chip">RAR</span>
+                <span class="chip">JPG</span><span class="chip">PNG</span><span class="chip">WEBP</span>
+              </div>
             </div>
-            <div class="chips" aria-hidden="true">
-              <span class="chip">CBZ</span><span class="chip">CBR</span><span class="chip">ZIP</span>
-              <span class="chip">RAR</span><span class="chip">JPG</span><span class="chip">PNG</span>
-              <span class="chip">WEBP</span><span class="chip">GIF</span>
+          </div>
+
+          <div class="cloud-pane" id="cloudPane" hidden>
+            <div class="cloud-toolbar">
+              <input class="cloud-search" id="cloudSearch" type="search" placeholder="Seri, sayı veya klasör ara…">
+              <select class="cloud-select" id="cloudExtFilter" aria-label="Biçim filtresi">
+                <option value="all">Tüm biçimler</option>
+                <option value="cbz">CBZ</option>
+                <option value="cbr">CBR</option>
+                <option value="pdf">PDF</option>
+                <option value="epub">EPUB</option>
+              </select>
+              <select class="cloud-select" id="cloudStatusFilter" aria-label="Durum filtresi">
+                <option value="all">Tümü</option>
+                <option value="reading">Okunuyor</option>
+                <option value="unread">Okunmadı</option>
+                <option value="favorites">Favoriler</option>
+                <option value="offline">Çevrimdışı / Önbellek</option>
+              </select>
+              <div class="cloud-view-toggle">
+                <button class="btn compact on" id="cloudViewSeries" type="button">Seriler</button>
+                <button class="btn compact" id="cloudViewTree" type="button">Klasörler</button>
+              </div>
+              <button class="btn compact primary" id="cloudSyncBtn" type="button">Senkronize Et</button>
+              <button class="btn compact" id="cloudSettingsBtn" type="button">Telegram Ayarları</button>
+            </div>
+
+            <div class="cloud-cats" id="cloudCats"></div>
+            <div class="cloud-stats" id="cloudStats"></div>
+
+            <div class="cloud-empty" id="cloudEmpty">
+              <h2>Telegram Bulut Kütüphanesi</h2>
+              <p>273 GB'lık arşivini indirmeden seri kartları ve klasör ağacıyla gez, tıkladığın sayıyı anlık çekip oku.</p>
+              <div class="empty-actions">
+                <button class="btn primary" id="cloudEmptySettings" type="button">Telegram'a Bağlan</button>
+                <button class="btn" id="cloudEmptySync" type="button">Kataloğu Senkronize Et</button>
+                <button class="btn" id="cloudEmptyImport" type="button">Yerel catalog.json İçe Aktar</button>
+              </div>
+            </div>
+
+            <div class="cloud-continue" id="cloudContinue" hidden>
+              <div class="shelf-head"><h2>Bulutta Okumaya Devam Et</h2></div>
+              <div class="cloud-continue-grid" id="cloudContinueGrid"></div>
+            </div>
+
+            <div class="cloud-series-view" id="cloudSeriesView" hidden>
+              <div class="cloud-series-grid" id="cloudSeriesGrid"></div>
+              <div class="cloud-more-wrap">
+                <button class="btn" id="cloudLoadMore" type="button" hidden>Daha fazla göster</button>
+              </div>
+            </div>
+
+            <div class="cloud-tree-view" id="cloudTreeView" hidden></div>
+
+            <div class="cloud-series-detail" id="cloudSeriesDetail" hidden>
+              <button class="btn compact" id="cloudDetailBack" type="button">← Serilere Dön</button>
+              <div class="cloud-detail-head" id="cloudDetailHead"></div>
+              <div class="cloud-detail-list" id="cloudDetailList"></div>
             </div>
           </div>
         </section>
+
+        <div class="cloud-dl-bar" id="cloudDlBar" hidden>
+          <div class="cloud-dl-info">
+            <div class="cloud-dl-title" id="cloudDlTitle">İndiriliyor…</div>
+            <div class="cloud-dl-meta" id="cloudDlMeta">0%</div>
+            <div class="cloud-dl-track"><div class="cloud-dl-fill" id="cloudDlFill"></div></div>
+          </div>
+          <button class="btn compact" id="cloudDlCancel" type="button">İptal</button>
+        </div>
 
         <div class="next-issue-bar" id="nextIssueBar" hidden>
           <span class="next-issue-text" id="nextIssueText">Sayı tamamlandı</span>
@@ -301,12 +378,86 @@
     </div>
   </div>
 
-  <input type="file" id="fileInput" accept=".cbz,.cbr,.zip,.rar,image/*" multiple hidden>
+  <div class="overlay" id="cloudModal" hidden>
+    <div class="dialog cloud-dialog" role="dialog" aria-modal="true" aria-labelledby="cloudModalTitle">
+      <div class="dialog-head">
+        <h2 id="cloudModalTitle">Telegram Bulut Kütüphanesi Ayarları</h2>
+        <button class="icon-btn" id="cloudModalClose" type="button" aria-label="Kapat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <div class="cloud-modal-sec">
+        <div class="cloud-modal-row head">
+          <strong>Telegram Hesabı (kurigram + tgcrypto)</strong>
+          <span class="tg-badge" id="tgStatusBadge">Kontrol ediliyor…</span>
+        </div>
+        <div class="form-grid">
+          <label><span>API ID</span><input id="tgApiId" type="number" placeholder="my.telegram.org API ID"></label>
+          <label><span>API Hash</span><input id="tgApiHash" type="password" placeholder="my.telegram.org API Hash"></label>
+          <label class="span2"><span>Telefon Numarası</span><input id="tgPhone" type="tel" placeholder="+90 5XX XXX XX XX"></label>
+        </div>
+        <div class="cloud-modal-actions">
+          <button class="btn compact primary" id="tgSendCodeBtn" type="button">Doğrulama Kodu Gönder</button>
+          <button class="btn compact" id="tgLogoutBtn" type="button" hidden>Çıkış Yap</button>
+        </div>
+        <div class="auth-step" id="tgCodeRow" hidden>
+          <input id="tgCode" type="text" placeholder="Telegram'dan gelen kod">
+          <button class="btn compact primary" id="tgSignInBtn" type="button">Giriş Yap</button>
+        </div>
+        <div class="auth-step" id="tg2faRow" hidden>
+          <input id="tg2fa" type="password" placeholder="İki adımlı doğrulama (2FA) şifresi">
+          <button class="btn compact primary" id="tg2faBtn" type="button">Doğrula</button>
+        </div>
+        <p class="settings-hint">Kimlik bilgileri Windows DPAPI ile şifreli olarak yalnızca cihazında saklanır.</p>
+      </div>
+
+      <div class="cloud-modal-sec">
+        <strong>Grup ve Önbellek (LRU)</strong>
+        <div class="form-grid">
+          <label><span>Grup Chat ID</span><input id="tgChatId" type="text" value="-1005983252781"></label>
+          <label><span>General Topic ID</span><input id="tgTopicId" type="number" value="1"></label>
+          <label class="span2">
+            <span>Önbellek Limiti (MB)</span>
+            <select id="tgCacheLimit">
+              <option value="512">512 MB</option>
+              <option value="1024">1 GB (Önerilen)</option>
+              <option value="2048">2 GB</option>
+              <option value="4096">4 GB</option>
+              <option value="8192">8 GB</option>
+            </select>
+          </label>
+        </div>
+        <label class="switch-row"><span>Sıradaki sayıyı arka planda önden yükle (Prefetch)</span><input type="checkbox" id="tgPrefetch" checked></label>
+        <div class="cloud-modal-row">
+          <span class="settings-hint" id="tgCacheSummary">0 MB / 1024 MB</span>
+          <div class="cloud-modal-actions">
+            <button class="btn compact" id="tgClearCacheBtn" type="button">Geçici Önbelleği Temizle</button>
+            <button class="btn compact primary" id="tgSaveConfigBtn" type="button">Ayarları Kaydet</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="cloud-modal-sec">
+        <strong>Katalog ve Kapak Senkronizasyonu</strong>
+        <div class="cloud-modal-actions wrap">
+          <button class="btn compact primary" id="tgSyncModalBtn" type="button">Telegram'dan Senkronize Et</button>
+          <button class="btn compact" id="tgImportCatalogBtn" type="button">Yerel catalog.json</button>
+          <button class="btn compact" id="tgImportCoversZipBtn" type="button">Yerel covers.zip</button>
+          <button class="btn compact" id="tgImportCoversDirBtn" type="button">Yerel covers/ Klasörü</button>
+        </div>
+        <p class="settings-hint" id="tgSyncStatus">Hazır. #KARE_COVERS henüz yüklenmediyse katalog tek başına senkronize edilir.</p>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="fileInput" accept=".cbz,.cbr,.zip,.rar,.pdf,.epub,image/*" multiple hidden>
   <input type="file" id="folderInput" webkitdirectory multiple hidden>
 
   <script src="js/zip.js"></script>
   <script src="js/viewer.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/cloud.js"></script>
   <script src="js/ui.js"></script>
 </body>
 </html>

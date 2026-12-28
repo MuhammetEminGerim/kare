@@ -259,6 +259,9 @@
   let progressTimer = 0;
 
   function syncHostProgress(book, page) {
+    if (book && book.cloudId && window.KareCloud) {
+      window.KareCloud.onBookProgress(book, page);
+    }
     if (!hostWebview || !book || (!book.libId && !book.filePath)) return;
     clearTimeout(progressTimer);
     progressTimer = setTimeout(() => {
@@ -328,8 +331,16 @@
     }
 
     refs.bookTitle.textContent = book.name;
-    const kindLabel = book.kind === 'zip' ? 'CBZ / ZIP' : book.kind === 'rar' ? 'CBR / RAR' : 'görseller';
-    refs.bookSub.textContent = book.pageCount + ' sayfa · ' + kindLabel;
+    const kindLabel = book.kind === 'zip'
+      ? 'CBZ / ZIP'
+      : book.kind === 'rar'
+        ? 'CBR / RAR'
+        : book.kind === 'pdf'
+          ? 'PDF'
+          : book.kind === 'epub'
+            ? 'EPUB'
+            : 'görseller';
+    refs.bookSub.textContent = book.pageCount + ' sayfa · ' + kindLabel + (book.cloudId ? ' · Bulut' : '');
     refs.settingsScope.textContent = 'Bu kitap';
     document.title = book.name + ' · Kare';
 
@@ -358,14 +369,18 @@
     refs.prevBtn.disabled = !viewer.canPrev();
     refs.nextBtn.disabled = !viewer.canNext();
 
-    refs.prevIssueBtn.hidden = !book.prevFile;
-    refs.nextIssueNavBtn.hidden = !book.nextFile;
-    if (book.prevFile) refs.prevIssueBtn.title = 'Önceki sayı: ' + book.prevFile.name + ' ([)';
-    if (book.nextFile) refs.nextIssueNavBtn.title = 'Sonraki sayı: ' + book.nextFile.name + ' (])';
+    const cloudNeighbors = book.cloudId && window.KareCloud ? window.KareCloud.getNeighbors(book.cloudId) : null;
+    const prevTarget = book.prevFile || (cloudNeighbors && cloudNeighbors.prev);
+    const nextTarget = book.nextFile || (cloudNeighbors && cloudNeighbors.next);
+
+    refs.prevIssueBtn.hidden = !prevTarget;
+    refs.nextIssueNavBtn.hidden = !nextTarget;
+    if (prevTarget) refs.prevIssueBtn.title = 'Önceki sayı: ' + prevTarget.name + ' ([)';
+    if (nextTarget) refs.nextIssueNavBtn.title = 'Sonraki sayı: ' + nextTarget.name + ' (])';
 
     const atEnd = !viewer.canNext() && book.pageCount > 1;
-    if (atEnd && book.nextFile) {
-      refs.nextIssueText.textContent = 'Sayı tamamlandı · ' + book.nextFile.name;
+    if (atEnd && nextTarget) {
+      refs.nextIssueText.textContent = 'Sayı tamamlandı · ' + nextTarget.name;
       refs.nextIssueBar.hidden = false;
     } else {
       refs.nextIssueBar.hidden = true;
@@ -794,6 +809,11 @@
         return;
       }
 
+      if (msg.type && msg.type.indexOf('cloud-') === 0) {
+        if (window.KareCloud) window.KareCloud.handleHostMessage(msg);
+        return;
+      }
+
       if (msg.type === 'window-state') {
         refs.app.classList.toggle('is-maximized', !!msg.maximized);
         if (typeof msg.fullscreen === 'boolean') {
@@ -839,11 +859,21 @@
   }
 
   function openPrevIssue() {
-    if (viewer.book && viewer.book.prevFile) openPathViaHost(viewer.book.prevFile.path);
+    if (!viewer.book) return;
+    if (viewer.book.cloudId && window.KareCloud) {
+      const n = window.KareCloud.getNeighbors(viewer.book.cloudId);
+      if (n && n.prev) { window.KareCloud.openItem(n.prev); return; }
+    }
+    if (viewer.book.prevFile) openPathViaHost(viewer.book.prevFile.path);
   }
 
   function openNextIssue() {
-    if (viewer.book && viewer.book.nextFile) openPathViaHost(viewer.book.nextFile.path);
+    if (!viewer.book) return;
+    if (viewer.book.cloudId && window.KareCloud) {
+      const n = window.KareCloud.getNeighbors(viewer.book.cloudId);
+      if (n && n.next) { window.KareCloud.openItem(n.next); return; }
+    }
+    if (viewer.book.nextFile) openPathViaHost(viewer.book.nextFile.path);
   }
 
   async function openInitialZip(meta) {
@@ -857,6 +887,14 @@
       const buffer = await res.arrayBuffer();
       const archive = IO.parseZip(buffer);
       const entries = IO.imageEntries(archive);
+      if (meta.isEpub && !IO.isLikelyImageEpub(archive, entries)) {
+        if (meta.filePath) {
+          postHost({ type: 'open-external-file', path: meta.filePath });
+          toast('Metin tabanlı EPUB — sistem okuyucusunda açılıyor.', { duration: 5000 });
+          return;
+        }
+        throw new Error('Bu EPUB metin tabanlı görünüyor.');
+      }
       if (!entries.length) throw new Error('Arşivde okunabilir görsel bulunamadı.');
       const pseudoFile = {
         name: meta.name || 'Arşiv.cbz',
@@ -945,10 +983,36 @@
     syncSettingsUI();
   }
 
+  async function openPdfViaHost(file) {
+    if (!hostWebview || typeof hostWebview.postMessageWithAdditionalObjects !== 'function') {
+      throw new Error('PDF dosyaları yalnızca Kare masaüstü uygulamasında açılabilir.');
+    }
+    const requestId = 'p' + (++hostReqSeq);
+    return new Promise((resolve, reject) => {
+      pendingHost.set(requestId, { resolve: resolve, reject: reject });
+      try {
+        hostWebview.postMessageWithAdditionalObjects(
+          { type: 'open-pdf', requestId: requestId, name: file.name },
+          [file]
+        );
+      } catch (err) {
+        pendingHost.delete(requestId);
+        reject(err);
+      }
+    });
+  }
+
   async function openArchive(file) {
     setBusy(true, 'Arşiv açılıyor…');
     try {
       const kind = await IO.detectArchiveKind(file);
+      if (kind === 'pdf') {
+        const meta = await openPdfViaHost(file);
+        const book = IO.makeHostBook(meta);
+        if (!book.pageCount) throw new Error('PDF içinde sayfa bulunamadı.');
+        await startBook(book);
+        return;
+      }
       if (kind === 'rar') {
         const meta = await extractRarViaHost(file);
         const book = IO.makeHostBook(meta);
@@ -963,8 +1027,11 @@
       const buffer = await file.arrayBuffer();
       const archive = IO.parseZip(buffer);
       const entries = IO.imageEntries(archive);
+      if (kind === 'epub' && !IO.isLikelyImageEpub(archive, entries)) {
+        throw new Error('Metin tabanlı EPUB — sistem okuyucunuzla açabilirsiniz.');
+      }
       if (!entries.length) throw new Error('Arşivde okunabilir görsel bulunamadı.');
-      const book = IO.makeZipBook(file, archive, entries);
+      const book = IO.makeZipBook(file, archive, entries, { isEpub: kind === 'epub' });
       await startBook(book);
       registerZipMeta(file);
     } catch (err) {
@@ -995,6 +1062,9 @@
       scheduleHideChrome(2400);
       syncHostProgress(book, viewer.page);
       ensureLibraryCover(book);
+      if (book.cloudId && window.KareCloud) {
+        window.KareCloud.onBookOpened(book);
+      }
 
       if (startPage > 0) {
         toast('Kaldığın yerden devam: sayfa ' + (viewer.page + 1), {
@@ -1020,6 +1090,7 @@
     viewer.close();
     refs.app.classList.remove('sidebar-open');
     updateUI();
+    if (window.KareCloud) window.KareCloud.refreshView();
   }
 
   async function handleFiles(files) {
