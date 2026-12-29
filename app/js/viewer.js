@@ -33,6 +33,8 @@
       this._stripSlots = [];
       this._stripScrollRaf = 0;
       this._stripVisibleSet = new Set();
+      this._navDir = 0;
+      this._initialFocus = false;
 
       this._onStageScrollBound = () => this._onStripScroll();
     }
@@ -83,6 +85,8 @@
       this.book = book;
       this.page = Math.max(0, Math.min(book.pageCount - 1, Number(initialPage) || 0));
       this.zoom = null;
+      this._navDir = 0;
+      this._initialFocus = true;
       await this.render();
     }
 
@@ -420,6 +424,14 @@
       this.stage.scrollTop = 0;
       this.stage.scrollLeft = 0;
       this.applyView();
+      if (this._initialFocus) {
+        this._initialFocus = false;
+        this.pagesEl.classList.add('page-focus-in');
+      } else if (this._navDir !== 0) {
+        const visualDir = this.rtl ? -this._navDir : this._navDir;
+        this.pagesEl.classList.add(visualDir > 0 ? 'page-turn-next' : 'page-turn-prev');
+      }
+      this._navDir = 0;
       this._emit();
       this._prefetch();
     }
@@ -583,7 +595,11 @@
         this._emit();
         return Promise.resolve();
       }
+      const prevPage = this.page;
       this.page = target;
+      if (options && typeof options.dir === 'number') this._navDir = options.dir;
+      else if (target !== prevPage) this._navDir = target > prevPage ? 1 : -1;
+      else this._navDir = 0;
       if (!this.keepZoom) this.zoom = null;
       this.savePosition();
       return this.render();

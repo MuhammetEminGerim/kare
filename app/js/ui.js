@@ -328,11 +328,11 @@
   function openHelp() {
     closeSettings();
     App.revealChrome(0);
-    refs.helpOverlay.hidden = false;
+    App.openOverlay(refs.helpOverlay);
   }
 
   function closeHelp() {
-    refs.helpOverlay.hidden = true;
+    App.closeOverlay(refs.helpOverlay);
     App.scheduleHideChrome(1800);
   }
 
@@ -553,9 +553,23 @@
   document.addEventListener('keydown', (event) => {
     if (event.defaultPrevented) return;
 
+    if ((event.ctrlKey || event.metaKey) && (event.key === 'k' || event.key === 'K')) {
+      event.preventDefault();
+      if (window.KareCloud && typeof window.KareCloud.openCmdK === 'function') {
+        window.KareCloud.openCmdK();
+      }
+      return;
+    }
+
     if (event.key === 'Escape') {
+      const cmdkOverlay = document.querySelector('#cmdkOverlay');
+      if (cmdkOverlay && !cmdkOverlay.hidden) {
+        if (window.KareCloud && typeof window.KareCloud.closeCmdK === 'function') window.KareCloud.closeCmdK();
+        else App.closeOverlay(cmdkOverlay);
+        return;
+      }
       const cloudModal = document.querySelector('#cloudModal');
-      if (cloudModal && !cloudModal.hidden) { cloudModal.hidden = true; return; }
+      if (cloudModal && !cloudModal.hidden) { App.closeOverlay(cloudModal); return; }
       if (!refs.helpOverlay.hidden) { closeHelp(); return; }
       if (refs.settingsPanel.classList.contains('open')) { closeSettings(); return; }
       if (!refs.pageJumpInput.hidden) { closePageJump(false); return; }

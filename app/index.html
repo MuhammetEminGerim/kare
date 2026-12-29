@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kare · CBZ / CBR Okuyucu</title>
-  <meta name="description" content="Windows için çevrimdışı CBZ / CBR / ZIP / RAR çizgi roman okuyucu.">
+  <meta name="description" content="Windows için çevrimdışı ve Telegram Bulut destekli CBZ / CBR / PDF / EPUB çizgi roman okuyucu.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f0a63c'/%3E%3Cpath d='M9 10h6a3 3 0 0 1 3 3v10a2.5 2.5 0 0 0-2.5-2.5H9zM23 10h-6a3 3 0 0 0-3 3v10a2.5 2.5 0 0 1 2.5-2.5H23z' fill='none' stroke='%23201405' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/style.css">
 </head>
@@ -28,10 +28,19 @@
         </button>
         <div class="book-meta">
           <div class="book-title" id="bookTitle">Kare</div>
-          <div class="book-sub" id="bookSub">CBZ · CBR · görseller</div>
+          <div class="book-sub" id="bookSub">CBZ · CBR · PDF · EPUB</div>
         </div>
       </div>
 
+      <!-- Home mode centered search pill (opens Ctrl+K palette) -->
+      <button class="cmdk-trigger" id="globalSearchTrigger" type="button" title="Hızlı Arama ve Komut Paleti (Ctrl+K)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+        </svg>
+        <span>Çizgi roman, manga, yazar ara...</span>
+      </button>
+
+      <!-- Reading mode quick toggles -->
       <div class="top-center" id="quickModes" aria-label="Hızlı okuma modları">
         <button class="pill-btn" id="quickSpread" type="button" title="Çift sayfa" disabled>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -60,33 +69,41 @@
       </div>
 
       <div class="top-right">
-        <button class="icon-btn" id="sidebarBtn" type="button" title="Sayfalar (T)" aria-label="Sayfa panelini aç/kapat" disabled>
+        <!-- Home mode clean Telegram profile/status avatar -->
+        <button class="home-avatar-btn" id="homeAccountBtn" type="button" title="Telegram Bulut Hesabı & Ayarlar" aria-label="Telegram Bulut Hesabı">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"/>
+          </svg>
+          <span class="avatar-dot" id="homeAvatarDot"></span>
+        </button>
+
+        <button class="icon-btn reader-only" id="sidebarBtn" type="button" title="Sayfalar (T)" aria-label="Sayfa panelini aç/kapat" disabled>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/><path d="M13.5 9h3.5"/><path d="M13.5 12h3.5"/>
           </svg>
         </button>
-        <button class="icon-btn" id="pinBtn" type="button" title="Çubukları sabitle / otomatik gizle (H)" aria-label="Çubukları sabitle">
+        <button class="icon-btn reader-only" id="pinBtn" type="button" title="Çubukları sabitle / otomatik gizle (H)" aria-label="Çubukları sabitle">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 4h6l-1 6 3 3H7l3-3Z"/><path d="M12 13v7"/>
           </svg>
         </button>
-        <button class="icon-btn" id="settingsBtn" type="button" title="Ayarlar" aria-label="Ayarlar">
+        <button class="icon-btn reader-only" id="settingsBtn" type="button" title="Ayarlar" aria-label="Ayarlar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="3.2"/>
             <path d="M19.2 13.4a7.6 7.6 0 0 0 0-2.8l2-1.5-2-3.4-2.3 1a7.7 7.7 0 0 0-2.4-1.4L14.2 2h-4l-.4 2.3A7.7 7.7 0 0 0 7.4 5.7l-2.3-1-2 3.4 2 1.5a7.6 7.6 0 0 0 0 2.8l-2 1.5 2 3.4 2.3-1a7.7 7.7 0 0 0 2.4 1.4l.4 2.3h4l.4-2.3a7.7 7.7 0 0 0 2.4-1.4l2.3 1 2-3.4Z"/>
           </svg>
         </button>
-        <button class="icon-btn" id="helpBtn" type="button" title="Kısayollar (?)" aria-label="Kısayollar">
+        <button class="icon-btn reader-only" id="helpBtn" type="button" title="Kısayollar (?)" aria-label="Kısayollar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1.1.9-1.1 1.6v.4"/><path d="M12 17h.01"/>
           </svg>
         </button>
-        <button class="icon-btn" id="fullscreenBtn" type="button" title="Tam ekran (F)" aria-label="Tam ekran">
+        <button class="icon-btn reader-only" id="fullscreenBtn" type="button" title="Tam ekran (F / F11)" aria-label="Tam ekran">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M8.5 4.5h-4v4M15.5 4.5h4v4M8.5 19.5h-4v-4M15.5 19.5h4v-4"/>
           </svg>
         </button>
-        <button class="btn primary compact" id="openBtn" type="button" title="Dosya aç (O)">Aç</button>
+        <button class="btn primary compact reader-only" id="openBtn" type="button" title="Dosya aç (O)">Aç</button>
 
         <div class="win-controls" aria-label="Pencere denetimleri">
           <button class="win-btn" id="winMinBtn" type="button" aria-label="Küçült" title="Küçült">
@@ -111,105 +128,238 @@
       <main class="stage" id="stage">
         <div class="pages" id="pages"></div>
 
+        <!-- CINEMATIC HOME SHELL: minimalist 60px K-rail + centered content canvas -->
         <section class="home" id="empty">
-          <div class="home-tabs-bar" id="homeTabs">
-            <div class="home-tabs" role="tablist">
-              <button class="home-tab on" id="tabLocal" type="button" role="tab">Yerel Kütüphane</button>
-              <button class="home-tab" id="tabCloud" type="button" role="tab">Bulut Kütüphane</button>
+          <aside class="nav-rail" id="navRail" aria-label="Kütüphane menüsü">
+            <div class="rail-head">
+              <button class="rail-logo-btn" id="railLogoBtn" type="button" title="Kare · Ana Sayfa" aria-label="Kare Ana Sayfa">
+                <svg class="rail-k-mark" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+                  <path d="M5 4h5v8.8L18.4 4h6.1l-9.2 9.4L25 24h-6.2l-7.2-8.1-1.6 1.6V24H5V4Z" fill="#f0a63c"/>
+                </svg>
+                <span class="rail-label rail-brand-name">Kare</span>
+              </button>
+              <button class="rail-pin-btn rail-label" id="pinRailBtn" type="button" title="Sol menüyü sabitle">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 4h6l-1 6 3 3H7l3-3Z"/><path d="M12 13v7"/>
+                </svg>
+              </button>
             </div>
-          </div>
 
-          <div class="local-pane" id="localPane">
-            <div class="home-inner" id="homeShelf" hidden>
-              <div class="hero-card" id="heroCard" hidden></div>
-              <div class="shelf-head">
-                <h2>Son Okunanlar</h2>
-                <div class="shelf-actions">
-                  <button class="btn compact" id="shelfOpenBtn" type="button">Dosya Aç</button>
-                  <button class="btn compact" id="shelfFolderBtn" type="button">Klasör Aç</button>
+            <nav class="rail-nav" id="railNav">
+              <div class="rail-indicator" id="railIndicator" aria-hidden="true"></div>
+              <button class="rail-item on" data-rail="home" type="button" title="Ana Sayfa">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M9.5 20v-5.5h5V20"/>
+                </svg>
+                <span class="rail-label">Ana Sayfa</span>
+              </button>
+              <button class="rail-item" id="railSyncBtn" type="button" title="Telegram Kataloğunu Senkronize Et">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M6.5 19h11a4.5 4.5 0 0 0 .9-8.9A6 6 0 0 0 6.8 8.2 4 4 0 0 0 6.5 19Z"/>
+                </svg>
+                <span class="rail-label">Bulut Senkronize</span>
+              </button>
+              <button class="rail-item" data-rail="continue" type="button" title="Seriler & Devam Et">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>
+                </svg>
+                <span class="rail-label">Devam Et</span>
+              </button>
+              <button class="rail-item" data-rail="tree" type="button" title="Klasör Ağacı">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5Z"/>
+                </svg>
+                <span class="rail-label">Klasör Ağacı</span>
+              </button>
+              <button class="rail-item" data-rail="favorites" type="button" title="Favoriler">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m12 3.5 2.7 5.5 6 .9-4.3 4.2 1 6-5.4-2.8-5.4 2.8 1-6-4.3-4.2 6-.9Z"/>
+                </svg>
+                <span class="rail-label">Favoriler</span>
+              </button>
+              <button class="rail-item" data-rail="offline" type="button" title="Çevrimdışı / Önbellek">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2 2l20 20"/><path d="M9.3 5.2A6 6 0 0 1 18.4 10a4.5 4.5 0 0 1 2.2 7.5"/><path d="M6.5 19h9.5"/><path d="M6.5 19a4 4 0 0 1-.8-7.9"/>
+                </svg>
+                <span class="rail-label">Çevrimdışı</span>
+              </button>
+              <button class="rail-item" data-rail="local" type="button" title="Yerel Dosyalar">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M4 14h16"/><circle cx="8" cy="17" r="1" fill="currentColor" stroke="none"/>
+                </svg>
+                <span class="rail-label">Yerel Dosyalar</span>
+              </button>
+            </nav>
+
+            <!-- Categories & Cache Info appear smoothly only when rail is expanded -->
+            <div class="rail-expanded-extra">
+              <div class="rail-divider"></div>
+              <div class="rail-section-title">Kategoriler</div>
+              <div class="rail-cats" id="railCategories"></div>
+              <div class="rail-cache-card">
+                <div class="rail-cache-top">
+                  <span class="rail-dot" id="railTgDot"></span>
+                  <span class="rail-tg-text" id="railTgText">Telegram</span>
+                </div>
+                <div class="rail-cache-text" id="railCacheText">0 MB / 1 GB</div>
+                <div class="rail-cache-bar"><span id="railCacheFill"></span></div>
+              </div>
+            </div>
+
+            <div class="rail-footer">
+              <button class="rail-item" id="railSettingsBtn" type="button" title="Ayarlar & Telegram Bulut">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="3.2"/>
+                  <path d="M19.2 13.4a7.6 7.6 0 0 0 0-2.8l2-1.5-2-3.4-2.3 1a7.7 7.7 0 0 0-2.4-1.4L14.2 2h-4l-.4 2.3A7.7 7.7 0 0 0 7.4 5.7l-2.3-1-2 3.4 2 1.5a7.6 7.6 0 0 0 0 2.8l-2 1.5 2 3.4 2.3-1a7.7 7.7 0 0 0 2.4 1.4l.4 2.3h4l.4-2.3a7.7 7.7 0 0 0 2.4-1.4l2.3 1 2-3.4Z"/>
+                </svg>
+                <span class="rail-label">Ayarlar</span>
+              </button>
+            </div>
+          </aside>
+
+          <div class="home-canvas" id="homeCanvas">
+            <!-- LOCAL LIBRARY PANE -->
+            <div class="local-pane" id="localPane" hidden>
+              <div class="home-inner" id="homeShelf" hidden>
+                <div class="cinema-hero" id="heroCard" hidden></div>
+                <div class="section-row-head">
+                  <h2>Kaldığın Yerden Devam Et · Yerel</h2>
+                  <div class="shelf-actions">
+                    <button class="btn compact primary" id="shelfOpenBtn" type="button">Dosya Aç</button>
+                    <button class="btn compact" id="shelfFolderBtn" type="button">Klasör Aç</button>
+                  </div>
+                </div>
+                <div class="cloud-continue-grid" id="shelfGrid"></div>
+                <p class="shelf-hint">Yeni bir CBZ, CBR, ZIP, RAR, PDF veya EPUB arşivini istediğin an pencereye sürükleyip bırakabilirsin.</p>
+              </div>
+
+              <div class="empty-fresh" id="emptyFresh">
+                <div class="empty-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 6.5C10.6 5.2 8.6 4.5 6 4.5H3.5v13H6c2.6 0 4.6.7 6 2 1.4-1.3 3.4-2 6-2h2.5v-13H18c-2.6 0-4.6.7-6 2Z"/>
+                    <path d="M12 6.5v13"/>
+                  </svg>
+                </div>
+                <h1>Çizgi roman keyfi, masaüstünde.</h1>
+                <p>CBZ / CBR / PDF / EPUB arşivini, bir klasör dolusu sayfayı ya da doğrudan görselleri sürükleyip bırak. Her şey cihazında kalır.</p>
+                <div class="empty-actions">
+                  <button class="btn primary" id="emptyOpen" type="button">Dosya Aç</button>
+                  <button class="btn" id="emptyFolder" type="button">Klasör Aç</button>
+                </div>
+                <div class="chips" aria-hidden="true">
+                  <span class="chip">CBZ</span><span class="chip">CBR</span><span class="chip">PDF</span>
+                  <span class="chip">EPUB</span><span class="chip">ZIP</span><span class="chip">RAR</span>
+                  <span class="chip">JPG</span><span class="chip">PNG</span><span class="chip">WEBP</span>
                 </div>
               </div>
-              <div class="shelf-grid" id="shelfGrid"></div>
-              <p class="shelf-hint">Yeni bir CBZ, CBR, ZIP, RAR, PDF veya EPUB arşivini istediğin an pencereye sürükleyip bırakabilirsin.</p>
             </div>
 
-            <div class="empty-fresh" id="emptyFresh">
-              <div class="empty-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 6.5C10.6 5.2 8.6 4.5 6 4.5H3.5v13H6c2.6 0 4.6.7 6 2 1.4-1.3 3.4-2 6-2h2.5v-13H18c-2.6 0-4.6.7-6 2Z"/>
-                  <path d="M12 6.5v13"/>
-                </svg>
+            <!-- CLOUD LIBRARY PANE (Cinematic Home + Series Detail + Tree) -->
+            <div class="cloud-pane" id="cloudPane">
+              <!-- Onboarding when no catalog -->
+              <div class="cloud-empty" id="cloudEmpty" hidden>
+                <div class="empty-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M6.5 19h11a4.5 4.5 0 0 0 .9-8.9A6 6 0 0 0 6.8 8.2 4 4 0 0 0 6.5 19Z"/>
+                  </svg>
+                </div>
+                <h2>Telegram Bulut Kütüphanesi</h2>
+                <p>Arşivini bilgisayarına indirmeden sinematik seri kartları ve klasör ağacıyla gez, tıkladığın sayıyı anlık çekip oku.</p>
+                <div class="empty-actions">
+                  <button class="btn primary" id="cloudEmptySettings" type="button">Telegram'a Bağlan</button>
+                  <button class="btn" id="cloudEmptySync" type="button">Kataloğu Senkronize Et</button>
+                  <button class="btn" id="cloudEmptyImport" type="button">Yerel catalog.json İçe Aktar</button>
+                </div>
               </div>
-              <h1>Çizgi roman keyfi, masaüstünde.</h1>
-              <p>CBZ / CBR / PDF / EPUB arşivini, bir klasör dolusu sayfayı ya da doğrudan görselleri sürükleyip bırak. Her şey cihazında kalır.</p>
-              <div class="empty-actions">
-                <button class="btn primary" id="emptyOpen" type="button">Dosya Aç</button>
-                <button class="btn" id="emptyFolder" type="button">Klasör Aç</button>
+
+              <!-- Main Cloud Browse -->
+              <div class="cloud-browse" id="cloudBrowse">
+                <!-- Cinematic Hero Showcase Banner -->
+                <div class="cinema-hero" id="cloudHero" hidden></div>
+
+                <!-- Continue Reading Row -->
+                <div class="cloud-continue" id="cloudContinue" hidden>
+                  <div class="section-row-head">
+                    <h2>Kaldığın Yerden Devam Et</h2>
+                    <button class="see-all-btn" id="continueSeeAllBtn" type="button">
+                      <span>Tümünü Gör</span>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+                    </button>
+                  </div>
+                  <div class="cloud-continue-grid" id="cloudContinueGrid"></div>
+                </div>
+
+                <!-- Series Section Header with Inline Tabs (Clean, no cluttered toolbar) -->
+                <div class="series-section-head" id="cloudFilterBar">
+                  <div class="series-head-top">
+                    <div class="series-head-title-wrap">
+                      <h2 id="cloudHeading">Seriler</h2>
+                      <span class="cloud-stats" id="cloudStats"></span>
+                    </div>
+                    <button class="filter-toggle-btn" id="filterToggleBtn" type="button" title="Biçim, durum ve kategori filtreleri">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 6h16M7 12h10M10 18h4"/>
+                      </svg>
+                      <span>Filtre</span>
+                    </button>
+                  </div>
+                  <div class="series-subtabs" id="seriesSortTabs">
+                    <button type="button" class="subtab on" data-sort="all">Tüm Seriler</button>
+                    <span class="subtab-dot">•</span>
+                    <button type="button" class="subtab" data-sort="recent">Yeni Eklenenler</button>
+                    <span class="subtab-dot">•</span>
+                    <button type="button" class="subtab" data-sort="popular">Popüler</button>
+                  </div>
+                  <div class="cloud-filter-drawer" id="cloudFilterDrawer" aria-hidden="true">
+                    <div class="filter-drawer-inner">
+                      <div class="cloud-controls">
+                        <input class="cloud-search" id="cloudSearch" type="search" placeholder="Bu görünümde filtrele…">
+                        <select class="cloud-select" id="cloudExtFilter" aria-label="Biçim filtresi">
+                          <option value="all">Tüm biçimler</option>
+                          <option value="cbz">CBZ</option>
+                          <option value="cbr">CBR</option>
+                          <option value="pdf">PDF</option>
+                          <option value="epub">EPUB</option>
+                        </select>
+                        <select class="cloud-select" id="cloudStatusFilter" aria-label="Durum filtresi">
+                          <option value="all">Tümü</option>
+                          <option value="reading">Okunuyor</option>
+                          <option value="unread">Okunmadı</option>
+                          <option value="favorites">Favoriler</option>
+                          <option value="offline">Çevrimdışı / Önbellek</option>
+                        </select>
+                        <button class="btn compact" id="cloudSyncBtn" type="button">Senkronize</button>
+                        <button class="btn compact" id="cloudSettingsBtn" type="button">Ayarlar</button>
+                      </div>
+                      <div class="cloud-cats" id="cloudCats"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Series Poster Grid -->
+                <div class="cloud-series-view" id="cloudSeriesView" hidden>
+                  <div class="cloud-series-grid" id="cloudSeriesGrid"></div>
+                  <div class="cloud-more-wrap">
+                    <button class="btn" id="cloudLoadMore" type="button" hidden>Daha fazla göster</button>
+                  </div>
+                </div>
+
+                <!-- Folder Tree View -->
+                <div class="cloud-tree-view" id="cloudTreeView" hidden></div>
               </div>
-              <div class="chips" aria-hidden="true">
-                <span class="chip">CBZ</span><span class="chip">CBR</span><span class="chip">PDF</span>
-                <span class="chip">EPUB</span><span class="chip">ZIP</span><span class="chip">RAR</span>
-                <span class="chip">JPG</span><span class="chip">PNG</span><span class="chip">WEBP</span>
+
+              <!-- Cinematic Series Detail -->
+              <div class="cloud-series-detail" id="cloudSeriesDetail" hidden>
+                <div class="detail-nav-row">
+                  <button class="btn compact" id="cloudDetailBack" type="button">← Serilere Dön</button>
+                  <div class="segmented compact-seg" role="group" aria-label="Sayı görünümü">
+                    <button type="button" id="cloudDetailModePoster" class="on">Poster</button>
+                    <button type="button" id="cloudDetailModeList">Liste</button>
+                  </div>
+                </div>
+                <div class="cloud-detail-head" id="cloudDetailHead"></div>
+                <div class="cloud-detail-list" id="cloudDetailList"></div>
               </div>
-            </div>
-          </div>
-
-          <div class="cloud-pane" id="cloudPane" hidden>
-            <div class="cloud-toolbar">
-              <input class="cloud-search" id="cloudSearch" type="search" placeholder="Seri, sayı veya klasör ara…">
-              <select class="cloud-select" id="cloudExtFilter" aria-label="Biçim filtresi">
-                <option value="all">Tüm biçimler</option>
-                <option value="cbz">CBZ</option>
-                <option value="cbr">CBR</option>
-                <option value="pdf">PDF</option>
-                <option value="epub">EPUB</option>
-              </select>
-              <select class="cloud-select" id="cloudStatusFilter" aria-label="Durum filtresi">
-                <option value="all">Tümü</option>
-                <option value="reading">Okunuyor</option>
-                <option value="unread">Okunmadı</option>
-                <option value="favorites">Favoriler</option>
-                <option value="offline">Çevrimdışı / Önbellek</option>
-              </select>
-              <div class="cloud-view-toggle">
-                <button class="btn compact on" id="cloudViewSeries" type="button">Seriler</button>
-                <button class="btn compact" id="cloudViewTree" type="button">Klasörler</button>
-              </div>
-              <button class="btn compact primary" id="cloudSyncBtn" type="button">Senkronize Et</button>
-              <button class="btn compact" id="cloudSettingsBtn" type="button">Telegram Ayarları</button>
-            </div>
-
-            <div class="cloud-cats" id="cloudCats"></div>
-            <div class="cloud-stats" id="cloudStats"></div>
-
-            <div class="cloud-empty" id="cloudEmpty">
-              <h2>Telegram Bulut Kütüphanesi</h2>
-              <p>273 GB'lık arşivini indirmeden seri kartları ve klasör ağacıyla gez, tıkladığın sayıyı anlık çekip oku.</p>
-              <div class="empty-actions">
-                <button class="btn primary" id="cloudEmptySettings" type="button">Telegram'a Bağlan</button>
-                <button class="btn" id="cloudEmptySync" type="button">Kataloğu Senkronize Et</button>
-                <button class="btn" id="cloudEmptyImport" type="button">Yerel catalog.json İçe Aktar</button>
-              </div>
-            </div>
-
-            <div class="cloud-continue" id="cloudContinue" hidden>
-              <div class="shelf-head"><h2>Bulutta Okumaya Devam Et</h2></div>
-              <div class="cloud-continue-grid" id="cloudContinueGrid"></div>
-            </div>
-
-            <div class="cloud-series-view" id="cloudSeriesView" hidden>
-              <div class="cloud-series-grid" id="cloudSeriesGrid"></div>
-              <div class="cloud-more-wrap">
-                <button class="btn" id="cloudLoadMore" type="button" hidden>Daha fazla göster</button>
-              </div>
-            </div>
-
-            <div class="cloud-tree-view" id="cloudTreeView" hidden></div>
-
-            <div class="cloud-series-detail" id="cloudSeriesDetail" hidden>
-              <button class="btn compact" id="cloudDetailBack" type="button">← Serilere Dön</button>
-              <div class="cloud-detail-head" id="cloudDetailHead"></div>
-              <div class="cloud-detail-list" id="cloudDetailList"></div>
             </div>
           </div>
         </section>
@@ -282,6 +432,20 @@
     </footer>
   </div>
 
+  <!-- Global Ctrl+K Command Palette -->
+  <div class="overlay cmdk-overlay" id="cmdkOverlay" hidden>
+    <div class="cmdk-box" role="dialog" aria-modal="true" aria-label="Hızlı Arama ve Komutlar">
+      <div class="cmdk-head">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+        </svg>
+        <input id="cmdkInput" type="text" placeholder="Seri, sayı, yerel kitap veya eylem ara…" autocomplete="off">
+        <kbd>ESC</kbd>
+      </div>
+      <div class="cmdk-results" id="cmdkResults"></div>
+    </div>
+  </div>
+
   <div class="settings" id="settings" aria-label="Ayarlar">
     <div class="settings-section">
       <div class="section-title">Okuma <span class="scope-badge" id="settingsScope">Genel</span></div>
@@ -341,7 +505,7 @@
         <path d="M12 16V4.5"/><path d="m7 9.5 5-5 5 5"/><path d="M4.5 15v3A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5v-3"/>
       </svg>
       <strong>Bırak ve okumaya başla</strong>
-      <span>CBZ, CBR, ZIP, RAR, görsel dosyaları veya klasör</span>
+      <span>CBZ, CBR, PDF, EPUB, görsel dosyaları veya klasör</span>
     </div>
   </div>
 
@@ -356,6 +520,7 @@
         </button>
       </div>
       <div class="kbd-grid">
+        <span><kbd>Ctrl</kbd> + <kbd>K</kbd></span><span>Hızlı arama / Komut paleti</span>
         <span><kbd>→</kbd> / <kbd>Boşluk</kbd> / <kbd>D</kbd></span><span>Sonraki sayfa</span>
         <span><kbd>←</kbd> / <kbd>A</kbd></span><span>Önceki sayfa</span>
         <span><kbd>[</kbd> / <kbd>]</kbd></span><span>Önceki / sonraki sayı</span>
@@ -370,9 +535,9 @@
         <span><kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd></span><span>Yakınlaştır / sığdır</span>
         <span><kbd>T</kbd></span><span>Sayfa paneli</span>
         <span><kbd>Backspace</kbd></span><span>Ana menü / Kütüphane</span>
-        <span><kbd>F</kbd></span><span>Tam ekran</span>
+        <span><kbd>F</kbd> / <kbd>F11</kbd></span><span>Gerçek tam ekran</span>
         <span><kbd>O</kbd></span><span>Dosya aç</span>
-        <span><kbd>Esc</kbd></span><span>Panel / büyüteç kapat</span>
+        <span><kbd>Esc</kbd></span><span>Panel / büyüteç / tam ekran kapat</span>
       </div>
       <p class="dialog-note">Genişliğe sığdır modunda sayfa dibine/başına gelince tekerleği tekrar çevirmek sonraki/önceki sayfaya geçer. Her kitabın okuma ayarları ayrı hatırlanır.</p>
     </div>

@@ -200,6 +200,32 @@
     if (text) refs.loaderText.textContent = text;
   }
 
+  /* ---------- kesintiye dayanıklı yumuşak overlay aç/kapat ---------- */
+
+  const overlayTimers = new WeakMap();
+
+  function openOverlay(el) {
+    if (!el) return;
+    const prev = overlayTimers.get(el);
+    if (prev) { clearTimeout(prev); overlayTimers.delete(el); }
+    el.hidden = false;
+    requestAnimationFrame(() => {
+      el.classList.add('is-open');
+    });
+  }
+
+  function closeOverlay(el) {
+    if (!el || el.hidden) return;
+    const prev = overlayTimers.get(el);
+    if (prev) clearTimeout(prev);
+    el.classList.remove('is-open');
+    const timer = setTimeout(() => {
+      overlayTimers.delete(el);
+      if (!el.classList.contains('is-open')) el.hidden = true;
+    }, 170);
+    overlayTimers.set(el, timer);
+  }
+
   /* ---------- otomatik gizlenen üst/alt çubuk ---------- */
 
   let hideChromeTimer = 0;
@@ -302,7 +328,8 @@
   function updateUI() {
     const book = viewer.book;
     const has = !!book;
-    refs.empty.hidden = has;
+    refs.empty.classList.toggle('is-hidden-scene', has);
+    refs.empty.setAttribute('aria-hidden', has ? 'true' : 'false');
     applyChromeState();
 
     const controls = [
@@ -427,89 +454,98 @@
       refs.heroCard.hidden = false;
       refs.heroCard.replaceChildren();
 
-      const coverBox = document.createElement('div');
-      coverBox.className = 'hero-cover';
       if (hero.hasCover) {
-        const img = document.createElement('img');
-        img.src = coverUrl(hero.id);
-        img.alt = '';
-        img.onerror = () => { coverBox.replaceChildren(makeFallbackCoverSvg()); };
-        coverBox.appendChild(img);
-      } else {
-        coverBox.appendChild(makeFallbackCoverSvg());
+        const art = document.createElement('img');
+        art.className = 'cinema-hero-art';
+        art.src = coverUrl(hero.id);
+        art.alt = '';
+        art.onload = () => art.classList.add('loaded');
+        art.onerror = () => art.remove();
+        refs.heroCard.appendChild(art);
       }
 
-      const info = document.createElement('div');
-      info.className = 'hero-info';
-      const ey = document.createElement('div');
-      ey.className = 'hero-eyebrow';
-      ey.textContent = 'Kaldığın Yerden Devam Et';
-      const h = document.createElement('h2');
-      h.className = 'hero-title';
-      h.textContent = (hero.name || '').replace(/\.[^.]+$/, '') || hero.name;
-      const pct = hero.pageCount > 0 ? Math.min(100, Math.round(((hero.page + 1) / hero.pageCount) * 100)) : 0;
-      const meta = document.createElement('div');
-      meta.className = 'hero-meta';
-      meta.textContent = hero.pageCount > 0
-        ? ('Sayfa ' + (hero.page + 1) + ' / ' + hero.pageCount + ' · %' + pct + ' · ' + (hero.kind === 'rar' ? 'CBR' : 'CBZ'))
-        : (hero.kind === 'rar' ? 'CBR' : 'CBZ');
-      const track = document.createElement('div');
-      track.className = 'progress-track';
-      const fill = document.createElement('div');
-      fill.className = 'progress-fill';
-      fill.style.width = pct + '%';
-      track.appendChild(fill);
-      info.appendChild(ey);
-      info.appendChild(h);
-      info.appendChild(meta);
-      info.appendChild(track);
+      const scrim = document.createElement('div');
+      scrim.className = 'cinema-hero-scrim';
+      refs.heroCard.appendChild(scrim);
 
-      const cta = document.createElement('div');
-      cta.className = 'hero-cta';
+      const info = document.createElement('div');
+      info.className = 'cinema-hero-info';
+
+      const ey = document.createElement('div');
+      ey.className = 'cinema-hero-eyebrow';
+      ey.textContent = 'KALDIĞIN YERDEN DEVAM ET';
+
+      const h = document.createElement('h1');
+      h.className = 'cinema-hero-title';
+      h.textContent = (hero.name || '').replace(/\.[^.]+$/, '') || hero.name;
+
+      const pct = hero.pageCount > 0 ? Math.min(100, Math.round(((hero.page + 1) / hero.pageCount) * 100)) : 0;
+      const progRow = document.createElement('div');
+      progRow.className = 'hero-progress-row';
+      progRow.innerHTML =
+        '<div class="hero-progress-track"><div class="hero-progress-fill" style="width:' + pct + '%"></div></div>' +
+        '<span class="hero-progress-text">' + pct + '% tamamlandı</span>';
+
+      const actions = document.createElement('div');
+      actions.className = 'cinema-hero-actions';
+
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'btn primary';
-      btn.textContent = hero.page > 0 ? 'Devam Et' : 'Oku';
+      btn.className = 'hero-btn-primary';
+      btn.innerHTML =
+        '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M6 4.5 19.5 12 6 19.5Z"/></svg>' +
+        '<span>' + (hero.page > 0 ? 'Okumaya Devam Et' : 'Okumaya Başla') + '</span>';
       btn.addEventListener('click', () => openPathViaHost(hero.path));
-      cta.appendChild(btn);
+      actions.appendChild(btn);
 
-      refs.heroCard.appendChild(coverBox);
+      info.appendChild(ey);
+      info.appendChild(h);
+      info.appendChild(progRow);
+      info.appendChild(actions);
+
       refs.heroCard.appendChild(info);
-      refs.heroCard.appendChild(cta);
     } else {
       refs.heroCard.hidden = true;
     }
 
     const frag = document.createDocumentFragment();
-    for (const item of items) {
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
       const card = document.createElement('div');
-      card.className = 'book-card' + (item.exists === false ? ' missing' : '');
+      card.className = 'media-card' + (i < 12 ? ' motion-card' : '') + (item.exists === false ? ' missing' : '');
+      if (i < 12) card.style.setProperty('--stagger', (i * 22) + 'ms');
       card.title = item.path;
       card.addEventListener('click', (ev) => {
         if (ev.target.closest('.book-remove')) return;
         openPathViaHost(item.path);
       });
 
+      const artWrap = document.createElement('div');
+      artWrap.className = 'media-card-art';
+
       const cov = document.createElement('div');
-      cov.className = 'book-cover';
+      cov.className = 'cloud-poster';
       if (item.hasCover) {
         const img = document.createElement('img');
         img.src = coverUrl(item.id);
         img.alt = '';
         img.loading = 'lazy';
+        img.onload = () => img.classList.add('loaded');
         img.onerror = () => {
           img.remove();
-          cov.insertBefore(makeFallbackCoverSvg(), cov.firstChild);
+          cov.appendChild(makeFallbackCoverSvg());
         };
         cov.appendChild(img);
       } else {
         cov.appendChild(makeFallbackCoverSvg());
       }
+      artWrap.appendChild(cov);
 
+      const kindLabel = item.kind === 'rar' ? 'CBR' : item.kind === 'pdf' ? 'PDF' : item.kind === 'epub' ? 'EPUB' : 'CBZ';
       const kind = document.createElement('span');
-      kind.className = 'book-kind';
-      kind.textContent = item.kind === 'rar' ? 'CBR' : 'CBZ';
-      cov.appendChild(kind);
+      kind.className = 'media-badge';
+      kind.textContent = kindLabel;
+      artWrap.appendChild(kind);
 
       const rm = document.createElement('button');
       rm.type = 'button';
@@ -523,31 +559,35 @@
           try { hostWebview.postMessage({ type: 'library-remove', id: item.id }); } catch (_) { /* yoksay */ }
         }
       });
-      cov.appendChild(rm);
+      artWrap.appendChild(rm);
 
       const pct = item.pageCount > 0 ? Math.min(100, Math.round(((item.page + 1) / item.pageCount) * 100)) : 0;
-      if (pct > 0) {
-        const bar = document.createElement('div');
-        bar.className = 'book-bar';
-        const span = document.createElement('span');
-        span.style.width = pct + '%';
-        bar.appendChild(span);
-        cov.appendChild(bar);
-      }
+
+      const body = document.createElement('div');
+      body.className = 'media-card-body';
 
       const title = document.createElement('div');
-      title.className = 'book-card-title';
+      title.className = 'media-card-title';
       title.textContent = (item.name || '').replace(/\.[^.]+$/, '') || item.name;
 
-      const meta = document.createElement('div');
-      meta.className = 'book-card-meta';
-      if (item.exists === false) meta.textContent = 'Dosya bulunamadı';
-      else if (item.pageCount > 0) meta.textContent = (item.page + 1) + ' / ' + item.pageCount + ' · %' + pct;
-      else meta.textContent = 'Hazır';
+      const sub = document.createElement('div');
+      sub.className = 'media-card-sub';
+      sub.textContent = item.exists === false
+        ? 'Dosya bulunamadı'
+        : (item.pageCount > 0 ? ('Sayfa ' + (item.page + 1) + ' / ' + item.pageCount) : kindLabel);
 
-      card.appendChild(cov);
-      card.appendChild(title);
-      card.appendChild(meta);
+      const prog = document.createElement('div');
+      prog.className = 'media-card-prog';
+      prog.innerHTML =
+        '<div class="media-card-track"><span style="width:' + pct + '%"></span></div>' +
+        '<span class="media-card-pct">' + pct + '%</span>';
+
+      body.appendChild(title);
+      body.appendChild(sub);
+      body.appendChild(prog);
+
+      card.appendChild(artWrap);
+      card.appendChild(body);
       frag.appendChild(card);
     }
     refs.shelfGrid.replaceChildren(frag);
@@ -1054,7 +1094,8 @@
     setBusy(true, 'Sayfa hazırlanıyor…');
     try {
       await viewer.open(book, startPage);
-      refs.empty.hidden = true;
+      refs.empty.classList.add('is-hidden-scene');
+      refs.empty.setAttribute('aria-hidden', 'true');
       buildThumbs();
       applySidebar();
       state.chromeHidden = false;
@@ -1208,6 +1249,8 @@
     toast: toast,
     hideToast: hideToast,
     setBusy: setBusy,
+    openOverlay: openOverlay,
+    closeOverlay: closeOverlay,
     updateUI: updateUI,
     markThumbs: markThumbs,
     handleFiles: handleFiles,
